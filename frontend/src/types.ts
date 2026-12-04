@@ -1,0 +1,132 @@
+// 型別照 docs/data_model.md 手寫，放在這一個檔案。階段 2 會改成由資料庫結構產生。
+
+/** 純日期 YYYY-MM-DD，沒有時區。 */
+export type DateString = string;
+
+export type Role = 'member' | 'admin';
+export type AccountStatus = 'pending' | 'approved' | 'disabled';
+
+/** 使用者。其他成員只看得到 display_name，email 不在前端型別裡。 */
+export interface Profile {
+  id: string;
+  display_name: string;
+  role: Role;
+  status: AccountStatus;
+}
+
+/** 使用者可以隸屬多個 project；事件屬於單一 project。 */
+export interface Project {
+  id: string;
+  name: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface Tag {
+  id: string;
+  user_id: string;
+  name: string;
+}
+
+export interface EventRow {
+  id: string;
+  project_id: string;
+  user_id: string;
+  event_date: DateString;
+  what: string;
+  result: string;
+  motivation: string;
+  category_id: string | null;
+  category_custom: string | null;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+/** 事件加上它掛的 tag（資料庫是 event_tags 關聯表）。 */
+export interface EventRecord extends EventRow {
+  tag_ids: string[];
+}
+
+/** 新增或修改事件時送出的內容。tag 以名稱給，只會掛在擁有者自己的 tag 上。 */
+export interface EventInput {
+  event_date: DateString;
+  what: string;
+  result: string;
+  motivation: string;
+  category_id: string | null;
+  category_custom: string | null;
+  tag_names: string[];
+}
+
+export type ChangeType = 'create' | 'update' | 'delete' | 'restore';
+
+export interface EventSnapshot {
+  event_date: DateString;
+  what: string;
+  result: string;
+  motivation: string;
+  category: string | null;
+  tags: string[];
+}
+
+export interface EventRevision {
+  id: string;
+  event_id: string;
+  revision: number;
+  change_type: ChangeType;
+  changed_at: string;
+  changed_by: string;
+  snapshot: EventSnapshot;
+}
+
+export interface EventQuery {
+  project_id: string;
+  from: DateString;
+  to: DateString;
+  include_own_deleted: boolean;
+}
+
+/** 匯入匯出檔案中的一筆事件（見 docs/data_model.md）。category 空字串代表未分類。 */
+export interface ImportRow {
+  event_date: DateString;
+  what: string;
+  result: string;
+  motivation: string;
+  category: string;
+  tags: string[];
+}
+
+export interface ImportResult {
+  created: number;
+  skipped_duplicates: number;
+}
+
+/** row 為 0 代表整個檔案的問題（格式、版本），否則是第幾筆。 */
+export interface RowError {
+  row: number;
+  message: string;
+}
+
+export type DevMode = 'normal' | 'slow' | 'error' | 'empty';
+
+/** 開發用控制項的形狀。只有型別，實作在 src/dev/，正式建置不含。 */
+export interface DevControls {
+  users: Profile[];
+  getCurrentUserId: () => string;
+  setCurrentUserId: (id: string) => void;
+  getMode: () => DevMode;
+  setMode: (mode: DevMode) => void;
+  resetData: () => void;
+}
+
+/** 時間軸需要的最少欄位。 */
+export type TimelineEvent = Pick<EventRecord, 'id' | 'user_id' | 'event_date' | 'what'>;
+export type TimelineUser = Pick<Profile, 'id' | 'display_name'>;
