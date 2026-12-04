@@ -1,0 +1,36 @@
+# 秘密與本機設定
+.env
+.env.*
+!.env.example
+
+# 前端
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Supabase 本機暫存
+supabase/.temp/
+backend/supabase/.temp/
+
+# 備份與匯出（含使用者資料，絕不可進 public repo）
+backups/
+exports/
+*.backup.json
+
+# 作業系統與編輯器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+docs/
+Reusable_Dev_Guidelines/
+TODO/
