@@ -1,7 +1,7 @@
 // 一次載入畫面需要的資料，並建立查詢用的對照表。所有資料都經過 api 模組。
 
 import { api } from './api';
-import type { Category, DateString, EventRecord, Profile, Project, Tag } from './types';
+import type { Category, DateString, EventRecord, Member, Profile, Project, Tag } from './types';
 
 export interface AppData {
   me: Profile;
@@ -11,14 +11,14 @@ export interface AppData {
   projects: Project[];
   /** 目前檢視的 project；沒有加入任何 project 時是 null（其餘資料為空）。 */
   project: Project | null;
-  users: Profile[];
+  users: Member[];
   categories: Category[];
   tags: Tag[];
   events: EventRecord[];
 }
 
 export interface Lookups {
-  usersById: ReadonlyMap<string, Profile>;
+  usersById: ReadonlyMap<string, Member>;
   categoriesById: ReadonlyMap<string, Category>;
   tagsById: ReadonlyMap<string, Tag>;
 }

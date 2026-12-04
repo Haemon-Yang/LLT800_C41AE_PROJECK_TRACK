@@ -25,7 +25,6 @@ import {
 } from './lib/filters';
 import { parseUrlState, toSearch, type UrlState } from './lib/urlState';
 import type { ViewId } from './lib/view';
-import type { DevControls } from './types';
 
 // 開發用控制項只在開發模式載入；正式建置時 import.meta.env.DEV 是 false，這一行會被整段移除。
 const DevToolbar = import.meta.env.DEV ? lazy(() => import('./dev/DevToolbar')) : null;
@@ -36,11 +35,11 @@ const PROJECT_KEY = 'project_board_current_project';
 
 const VIEW_ICONS: Record<ViewId, IconName> = { overview: 'overview', mine: 'user', timeline: 'timeline', records: 'records' };
 
-export function App({ dev }: { dev: DevControls | null }) {
+/** onDevSignOut：僅開發用的登出（正式建置傳 null）。 */
+export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
   const today = todayLocal();
   const [state, setState] = useState<UrlState>(() => parseUrlState(window.location.search, today));
   const [panel, setPanel] = useState<PanelState | null>(null);
-  const [devKey, setDevKey] = useState(0);
   // 篩選區塊平時收起；切換選單時也收起。
   const [filterOpen, setFilterOpen] = useState(false);
   // 目前檢視的 project：只是畫面偏好，不是權限；能不能看由資料層依成員資格決定。
@@ -50,7 +49,7 @@ export function App({ dev }: { dev: DevControls | null }) {
 
   const load = useAsync(
     () => loadAppData(projectId, range.from, range.to, filters.show_deleted),
-    [projectId, range.from, range.to, filters.show_deleted, devKey],
+    [projectId, range.from, range.to, filters.show_deleted],
   );
 
   // 記住的 project 已不是我的（被移出、換使用者）時，載入結果會退回第一個；同步回來。
@@ -256,15 +255,9 @@ export function App({ dev }: { dev: DevControls | null }) {
           />
         )}
       </main>
-      {DevToolbar && dev && (
+      {DevToolbar && onDevSignOut && (
         <Suspense fallback={null}>
-          <DevToolbar
-            controls={dev}
-            onChange={() => {
-              setPanel(null);
-              setDevKey((key) => key + 1);
-            }}
-          />
+          <DevToolbar userName={data?.me.display_name ?? null} onSignOut={onDevSignOut} />
         </Suspense>
       )}
     </div>

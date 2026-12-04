@@ -1,27 +1,27 @@
 // 前端唯一的資料存取入口。元件只呼叫這裡的 api，不碰任何實作。
-// 階段 1：實作是記憶體假資料（src/dev/mock.ts，僅開發用）。階段 2 換成 Supabase，這個介面不變。
+// 實作是 ./supabase.ts（階段 2 起）；啟動時由 main.tsx 呼叫 setApi 注入。
 
 import type {
   Category,
-  DevControls,
   EventInput,
   EventQuery,
   EventRecord,
   EventRevision,
   ImportResult,
   ImportRow,
+  Member,
   Profile,
   Project,
   Tag,
 } from '../types';
 
 export interface Api {
-  /** 目前登入者。 */
+  /** 目前登入者。未核准或已停用時丟出 forbidden。 */
   getCurrentUser(): Promise<Profile>;
   /** 目前登入者所屬的 project（只有成員看得到）。 */
   listMyProjects(): Promise<Project[]>;
-  /** 指定 project 的成員（已核准、可顯示在時間軸上）。不是成員時丟出 forbidden。 */
-  listUsers(projectId: string): Promise<Profile[]>;
+  /** 指定 project 已核准的成員（可顯示在時間軸上），只有 id 與 display_name。不是成員時丟出 forbidden。 */
+  listUsers(projectId: string): Promise<Member[]>;
   listCategories(): Promise<Category[]>;
   listTags(): Promise<Tag[]>;
   listEvents(query: EventQuery): Promise<EventRecord[]>;
@@ -32,11 +32,15 @@ export interface Api {
   deleteEvent(id: string, expectedRevision: number): Promise<EventRecord>;
   restoreEvent(id: string, expectedRevision: number): Promise<EventRecord>;
   listRevisions(eventId: string): Promise<EventRevision[]>;
-  /** 全部成功或全部不變。只建立匯入者本人的事件。 */
+  /** 全部成功或全部不變（資料庫函式在單一交易內完成）。只建立匯入者本人的事件。 */
   importEvents(projectId: string, rows: readonly ImportRow[]): Promise<ImportResult>;
 }
 
 let current: Api | null = null;
+
+export function setApi(impl: Api): void {
+  current = impl;
+}
 
 function impl(): Api {
   if (current === null) throw new Error('API 尚未初始化');
@@ -57,18 +61,3 @@ export const api: Api = {
   listRevisions: (eventId) => impl().listRevisions(eventId),
   importEvents: (projectId, rows) => impl().importEvents(projectId, rows),
 };
-
-/**
- * 啟動時呼叫一次。開發模式載入記憶體假資料並回傳開發用控制項；
- * 正式建置沒有假資料，在階段 2 接上 Supabase 之前會直接失敗，不會悄悄用假資料。
- * `import.meta.env.DEV` 在正式建置會被替換成 false，下面的動態載入因此不會進入產出檔。
- */
-export async function initApi(): Promise<DevControls | null> {
-  if (import.meta.env.DEV) {
-    const { createMockApi } = await import('../dev/mock');
-    const mock = createMockApi();
-    current = mock.api;
-    return mock.controls;
-  }
-  throw new Error('正式資料服務尚未接上（階段 2）');
-}

@@ -3,12 +3,12 @@ import { categoryLabel } from '../lib/draft';
 import { truncate } from '../lib/format';
 import { summarizeByUser } from '../lib/summary';
 import { Block } from './Block';
-import type { EventRecord, Profile } from '../types';
+import type { EventRecord, Member } from '../types';
 
 const RECENT_COUNT = 8;
 
 interface OverviewProps {
-  users: readonly Profile[];
+  users: readonly Member[];
   events: readonly EventRecord[];
   lookups: Lookups;
   from: string;

@@ -1,4 +1,5 @@
-// 型別照 docs/data_model.md 手寫，放在這一個檔案。階段 2 會改成由資料庫結構產生。
+// 畫面使用的型別。資料表欄位的來源是由資料庫結構產生的 src/api/database.types.ts
+// （在 backend/ 執行 npm run types）。兩邊不一致時以產生的型別為準。
 
 /** 純日期 YYYY-MM-DD，沒有時區。 */
 export type DateString = string;
@@ -13,6 +14,9 @@ export interface Profile {
   role: Role;
   status: AccountStatus;
 }
+
+/** 同一個 project 的成員。其他人只看得到 display_name（role、status 只有本人與管理者讀得到）。 */
+export type Member = Pick<Profile, 'id' | 'display_name'>;
 
 /** 使用者可以隸屬多個 project；事件屬於單一 project。 */
 export interface Project {
@@ -115,18 +119,6 @@ export interface RowError {
   message: string;
 }
 
-export type DevMode = 'normal' | 'slow' | 'error' | 'empty';
-
-/** 開發用控制項的形狀。只有型別，實作在 src/dev/，正式建置不含。 */
-export interface DevControls {
-  users: Profile[];
-  getCurrentUserId: () => string;
-  setCurrentUserId: (id: string) => void;
-  getMode: () => DevMode;
-  setMode: (mode: DevMode) => void;
-  resetData: () => void;
-}
-
 /** 時間軸需要的最少欄位。 */
 export type TimelineEvent = Pick<EventRecord, 'id' | 'user_id' | 'event_date' | 'what'>;
-export type TimelineUser = Pick<Profile, 'id' | 'display_name'>;
+export type TimelineUser = Member;

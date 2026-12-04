@@ -2,11 +2,11 @@ import { useId } from 'react';
 import { Icon } from './Icon';
 import { MultiSelect } from './MultiSelect';
 import type { Filters } from '../lib/filters';
-import type { Profile } from '../types';
+import type { Member } from '../types';
 
 interface FilterBarProps {
   filters: Filters;
-  users: readonly Profile[];
+  users: readonly Member[];
   /** 「我的工作」只看自己，不顯示人員篩選。 */
   hidePeople?: boolean;
   categoryOptions: readonly string[];

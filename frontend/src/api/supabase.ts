@@ -1,0 +1,274 @@
+// Supabase 實作：唯一碰資料庫的地方。權限由資料庫（RLS、欄位權限、觸發器、函式）強制，
+// 這裡只負責呼叫與把結果、錯誤轉成畫面用的形狀。
+//
+// 錯誤對照（遷移檔 02 的約定）：
+//   PB403 / 42501 → forbidden　PB404 → not_found　PB409 version_conflict → version_conflict
+//   PB422 → validation（message 是欄位鍵，匯入時 details 是逐列錯誤 JSON）　沒有錯誤碼 → 網路問題
+
+import type { Api } from '.';
+import { ApiError, validationMessage } from './errors';
+import type { Client } from './client';
+import type { Database, Json } from './database.types';
+import type {
+  Category,
+  EventInput,
+  EventQuery,
+  EventRecord,
+  EventRevision,
+  EventSnapshot,
+  ImportResult,
+  ImportRow,
+  Member,
+  Profile,
+  Project,
+  RowError,
+  Tag,
+} from '../types';
+
+type Row<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Row'];
+
+interface DbError {
+  code?: string;
+  message?: string;
+  details?: string | null;
+}
+
+/** 資料庫與網路的錯誤一律轉成 ApiError，原始訊息不往外傳。 */
+export function toApiError(error: DbError): ApiError {
+  const code = error.code ?? '';
+  const message = error.message ?? '';
+  switch (code) {
+    case 'PB403':
+    case '42501':
+      return new ApiError('forbidden', message);
+    case 'PB404':
+      return new ApiError('not_found', message);
+    case 'PB409':
+      return message === 'version_conflict'
+        ? new ApiError('version_conflict', message)
+        : new ApiError('forbidden', message);
+    case 'PB422':
+      return new ApiError('validation', validationMessage(message), parseRowErrors(error.details));
+    case '23505':
+      return new ApiError('validation', '名稱已經存在');
+    case '23503':
+      return new ApiError('validation', '這筆資料還被其他資料使用中');
+    case '':
+      return new ApiError('network', message);
+    default:
+      return new ApiError('unexpected', message);
+  }
+}
+
+function parseRowErrors(details: string | null | undefined): RowError[] {
+  if (!details) return [];
+  try {
+    const parsed: unknown = JSON.parse(details);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item): RowError[] => {
+      if (typeof item !== 'object' || item === null) return [];
+      const { row, message } = item as { row?: unknown; message?: unknown };
+      if (typeof row !== 'number' || typeof message !== 'string') return [];
+      return [{ row, message: validationMessage(message) }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** supabase-js 的 { data, error } 轉成「成功回傳資料、失敗丟 ApiError」。 */
+function unwrap<T>(result: { data: T | null; error: DbError | null }): T {
+  if (result.error) throw toApiError(result.error);
+  if (result.data === null) throw new ApiError('unexpected', 'empty response');
+  return result.data;
+}
+
+/** 呼叫失敗時 supabase-js 可能直接丟出（例如連不上），一樣轉成 ApiError。 */
+async function guard<T>(run: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError('network', error instanceof Error ? error.message : '');
+  }
+}
+
+/** 函式參數的型別不含 null，但資料庫的可為空參數接受 JSON null。集中在這裡轉型。 */
+function nullable<T>(value: T | null): T {
+  return value as T;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** 函式回傳的事件是 jsonb（events 欄位加 tag_ids）。只檢查會用到的關鍵欄位，形狀不對就視為未預期的錯誤。 */
+function toEventRecord(json: Json): EventRecord {
+  if (!isRecord(json) || typeof json.id !== 'string' || typeof json.revision !== 'number' || !Array.isArray(json.tag_ids)) {
+    throw new ApiError('unexpected', 'bad event shape');
+  }
+  return json as unknown as EventRecord;
+}
+
+function toImportResult(json: Json): ImportResult {
+  if (!isRecord(json) || typeof json.created !== 'number' || typeof json.skipped_duplicates !== 'number') {
+    throw new ApiError('unexpected', 'bad import result shape');
+  }
+  return { created: json.created, skipped_duplicates: json.skipped_duplicates };
+}
+
+/** PostgREST 單次最多回傳固定筆數（預設 1000），超過會被截斷而不報錯，所以分頁讀完。 */
+const PAGE_SIZE = 1000;
+
+export function createSupabaseApi(client: Client): Api {
+  async function currentUserId(): Promise<string> {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw toApiError({ code: '', message: error.message });
+    const id = data.session?.user.id;
+    if (!id) throw new ApiError('forbidden', 'no session');
+    return id;
+  }
+
+  return {
+    getCurrentUser: () =>
+      guard(async () => {
+        const id = await currentUserId();
+        const { data, error } = await client
+          .from('profiles')
+          .select('id, display_name, role, status')
+          .eq('id', id)
+          .maybeSingle();
+        if (error) throw toApiError(error);
+        // 已停用的人讀不到自己的 profile（資料庫回空），待核准的讀得到但還不能用。兩者都視為帳號無法使用。
+        if (data === null || data.status !== 'approved') throw new ApiError('forbidden', '帳號無法使用');
+        return data as Profile;
+      }),
+
+    listMyProjects: () =>
+      guard(async () => {
+        const id = await currentUserId();
+        const rows = unwrap(
+          await client.from('project_members').select('projects(id, name)').eq('user_id', id),
+        );
+        const projects: Project[] = rows.flatMap((row) => {
+          const p = row.projects;
+          return p && !Array.isArray(p) ? [{ id: p.id, name: p.name }] : [];
+        });
+        return projects.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+      }),
+
+    listUsers: (projectId) =>
+      guard(async () => {
+        const rows = unwrap(await client.rpc('list_project_members', { p_project_id: projectId }));
+        return rows.map((r): Member => ({ id: r.id, display_name: r.display_name }));
+      }),
+
+    listCategories: () =>
+      guard(async () => {
+        const rows = unwrap(
+          await client.from('categories').select('id, name, color, sort_order, is_active').order('sort_order').order('name'),
+        );
+        return rows as Category[];
+      }),
+
+    listTags: () =>
+      guard(async () => {
+        const rows = unwrap(await client.from('tags').select('id, user_id, name').order('name'));
+        return rows as Tag[];
+      }),
+
+    listEvents: (query: EventQuery) =>
+      guard(async () => {
+        const events: EventRecord[] = [];
+        for (let offset = 0; ; offset += PAGE_SIZE) {
+          let request = client
+            .from('events')
+            .select('*, event_tags(tag_id)')
+            .eq('project_id', query.project_id)
+            .gte('event_date', query.from)
+            .lte('event_date', query.to);
+          // 別人已刪除的事件資料庫本來就不給；自己已刪除的，只在要求時才取回。
+          if (!query.include_own_deleted) request = request.is('deleted_at', null);
+          const rows = unwrap(
+            await request.order('event_date').order('id').range(offset, offset + PAGE_SIZE - 1),
+          );
+          for (const { event_tags, ...event } of rows) {
+            events.push({ ...(event as Row<'events'>), tag_ids: event_tags.map((t) => t.tag_id) });
+          }
+          if (rows.length < PAGE_SIZE) break;
+        }
+        return events;
+      }),
+
+    createEvent: (projectId, input: EventInput) =>
+      guard(async () =>
+        toEventRecord(
+          unwrap(
+            await client.rpc('create_event', {
+              p_project_id: projectId,
+              p_event_date: input.event_date,
+              p_what: input.what,
+              p_result: input.result,
+              p_motivation: input.motivation,
+              p_category_id: nullable(input.category_id),
+              p_category_custom: nullable(input.category_custom),
+              p_tag_names: input.tag_names,
+            }),
+          ),
+        ),
+      ),
+
+    updateEvent: (id, expectedRevision, input: EventInput) =>
+      guard(async () =>
+        toEventRecord(
+          unwrap(
+            await client.rpc('update_event', {
+              p_event_id: id,
+              p_expected_revision: expectedRevision,
+              p_event_date: input.event_date,
+              p_what: input.what,
+              p_result: input.result,
+              p_motivation: input.motivation,
+              p_category_id: nullable(input.category_id),
+              p_category_custom: nullable(input.category_custom),
+              p_tag_names: input.tag_names,
+            }),
+          ),
+        ),
+      ),
+
+    deleteEvent: (id, expectedRevision) =>
+      guard(async () =>
+        toEventRecord(unwrap(await client.rpc('delete_event', { p_event_id: id, p_expected_revision: expectedRevision }))),
+      ),
+
+    restoreEvent: (id, expectedRevision) =>
+      guard(async () =>
+        toEventRecord(unwrap(await client.rpc('restore_event', { p_event_id: id, p_expected_revision: expectedRevision }))),
+      ),
+
+    listRevisions: (eventId): Promise<EventRevision[]> =>
+      guard(async () => {
+        const rows = unwrap(
+          await client.from('event_revisions').select('*').eq('event_id', eventId).order('revision', { ascending: false }),
+        );
+        if (rows.length === 0) throw new ApiError('not_found', 'no revisions');
+        return rows.map(
+          (r): EventRevision => ({
+            id: r.id,
+            event_id: r.event_id,
+            revision: r.revision,
+            change_type: r.change_type as EventRevision['change_type'],
+            changed_at: r.changed_at,
+            changed_by: r.changed_by ?? '',
+            snapshot: r.snapshot as unknown as EventSnapshot,
+          }),
+        );
+      }),
+
+    importEvents: (projectId, rows: readonly ImportRow[]) =>
+      guard(async () =>
+        toImportResult(unwrap(await client.rpc('import_events', { p_project_id: projectId, p_rows: rows as unknown as Json }))),
+      ),
+  };
+}
