@@ -1,0 +1,599 @@
+// docs/permissions_and_audit.md「必要的測試」8 條，加上其他資料庫端規則。
+// 在真實資料庫上以各身分執行，不經過前端。命令與結果記在 docs/project_rules.md。
+//
+// 錯誤碼：42501 = 沒有權限（欄位或資料表）；PB403 forbidden、PB404 not_found、
+// PB409 version_conflict 或 last_admin、PB422 validation（見 helpers 與遷移檔 02）。
+
+import type pg from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { as, connect, createEvent, createWorld, fails, owner, updateEvent, type World } from './helpers';
+
+let c: pg.Client;
+let w: World;
+
+beforeAll(async () => {
+  c = await connect();
+});
+afterAll(async () => {
+  await c.end();
+});
+beforeEach(async () => {
+  await c.query('begin');
+  w = await createWorld(c);
+});
+afterEach(async () => {
+  await c.query('rollback');
+});
+
+const count = async (who: string, table: string): Promise<number> => {
+  const r = await as(c, who, () => c.query<{ n: string }>(`select count(*) as n from public.${table}`));
+  return Number(r.rows[0]!.n);
+};
+
+describe('1. 訪客與待核准讀不到任何事件', () => {
+  it('訪客對每張表都沒有權限', async () => {
+    for (const table of ['profiles', 'projects', 'project_members', 'categories', 'tags', 'events', 'event_tags', 'event_revisions', 'audit_log']) {
+      const f = await fails(as(c, 'anon', () => c.query(`select * from public.${table}`)));
+      expect(f.code, table).toBe('42501');
+    }
+  });
+
+  it('訪客不能呼叫函式', async () => {
+    const f = await fails(
+      as(c, 'anon', () => c.query(`select public.create_event($1::uuid, '2020-01-02'::date, 'x', '', '', null, null, '{}'::text[])`, [w.project])),
+    );
+    expect(f.code).toBe('42501');
+  });
+
+  it('待核准即使是 project 成員也讀不到事件、tag、類別、修改紀錄、project', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { tags: ['frontend'] });
+    for (const table of ['events', 'event_tags', 'event_revisions', 'tags', 'categories', 'projects', 'project_members']) {
+      expect(await count(w.pending, table), table).toBe(0);
+    }
+    const r = await as(c, w.pending, () => c.query(`select * from public.events where id = $1`, [ev.id]));
+    expect(r.rowCount).toBe(0);
+  });
+
+  it('待核准不能新增事件、不能看成員名單、不能讀稽核紀錄', async () => {
+    expect((await fails(createEvent(c, w.pending, w.project))).code).toBe('PB403');
+    const f = await fails(as(c, w.pending, () => c.query(`select * from public.list_project_members($1)`, [w.project])));
+    expect(f.code).toBe('PB403');
+    expect(await count(w.pending, 'audit_log')).toBe(0);
+  });
+
+  it('待核准只讀得到自己的 profile，且可以改自己的 display_name', async () => {
+    const r = await as(c, w.pending, () => c.query<{ id: string }>(`select id from public.profiles`));
+    expect(r.rows.map((row) => row.id)).toEqual([w.pending]);
+    const u = await as(c, w.pending, () => c.query(`update public.profiles set display_name = '新名字' where id = $1`, [w.pending]));
+    expect(u.rowCount).toBe(1);
+  });
+});
+
+describe('2. 成員讀得到別人的事件，改不了別人的事件', () => {
+  it('成員 bob 讀得到 alice 的事件（含 tag 與修改紀錄）', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { tags: ['frontend'] });
+    const events = await as(c, w.bob, () => c.query(`select id from public.events where id = $1`, [ev.id]));
+    expect(events.rowCount).toBe(1);
+    const tags = await as(c, w.bob, () => c.query(`select * from public.event_tags where event_id = $1`, [ev.id]));
+    expect(tags.rowCount).toBe(1);
+    const revisions = await as(c, w.bob, () => c.query(`select * from public.event_revisions where event_id = $1`, [ev.id]));
+    expect(revisions.rowCount).toBe(1);
+  });
+
+  it('成員 bob 用函式改、刪、還原 alice 的事件都被拒絕，內容不變', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { what: '原本' });
+    expect((await fails(updateEvent(c, w.bob, ev.id, ev.revision, { what: '被改' }))).code).toBe('PB403');
+    const del = await fails(as(c, w.bob, () => c.query(`select public.delete_event($1::uuid, $2::int)`, [ev.id, ev.revision])));
+    expect(del.code).toBe('PB403');
+    const res = await fails(as(c, w.bob, () => c.query(`select public.restore_event($1::uuid, $2::int)`, [ev.id, ev.revision])));
+    expect(res.code).toBe('PB403');
+    const after = await c.query<{ what: string; revision: number; deleted_at: string | null }>(`select what, revision, deleted_at from public.events where id = $1`, [ev.id]);
+    expect(after.rows[0]).toMatchObject({ what: '原本', revision: 1, deleted_at: null });
+  });
+
+  it('成員直接對 events 寫入（新增、修改、刪除）沒有權限', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    expect((await fails(as(c, w.alice, () => c.query(`update public.events set what = 'x' where id = $1`, [ev.id])))).code).toBe('42501');
+    expect((await fails(as(c, w.alice, () => c.query(`delete from public.events where id = $1`, [ev.id])))).code).toBe('42501');
+    const ins = await fails(
+      as(c, w.alice, () => c.query(`insert into public.events (project_id, user_id, event_date, what) values ($1, $2, '2020-01-02', 'x')`, [w.project, w.alice])),
+    );
+    expect(ins.code).toBe('42501');
+  });
+
+  it('不是 project 成員讀不到該 project 的事件，也不能在那裡新增或匯入', async () => {
+    const ev = await createEvent(c, w.alice, w.otherProject);
+    const r = await as(c, w.bob, () => c.query(`select * from public.events where id = $1`, [ev.id]));
+    expect(r.rowCount).toBe(0);
+    expect((await fails(createEvent(c, w.bob, w.otherProject))).code).toBe('PB403');
+    const imp = await fails(as(c, w.bob, () => c.query(`select public.import_events($1::uuid, '[]'::jsonb)`, [w.otherProject])));
+    expect(imp.code).toBe('PB403');
+    expect((await fails(updateEvent(c, w.bob, ev.id, ev.revision))).code).toBe('PB404');
+  });
+
+  it('別人已刪除的事件對其他人不存在，自己的看得到', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    await as(c, w.alice, () => c.query(`select public.delete_event($1::uuid, $2::int)`, [ev.id, ev.revision]));
+    const bob = await as(c, w.bob, () => c.query(`select * from public.events where id = $1`, [ev.id]));
+    expect(bob.rowCount).toBe(0);
+    const bobRevisions = await as(c, w.bob, () => c.query(`select * from public.event_revisions where event_id = $1`, [ev.id]));
+    expect(bobRevisions.rowCount).toBe(0);
+    const own = await as(c, w.alice, () => c.query(`select * from public.events where id = $1`, [ev.id]));
+    expect(own.rowCount).toBe(1);
+    // 管理者也看不到別人已刪除的事件
+    const admin = await as(c, w.admin, () => c.query(`select * from public.events where id = $1`, [ev.id]));
+    expect(admin.rowCount).toBe(0);
+    expect((await fails(updateEvent(c, w.bob, ev.id, 2))).code).toBe('PB404');
+  });
+
+  it('成員只看得到 display_name：不能直接讀別人的 profile', async () => {
+    const r = await as(c, w.alice, () => c.query<{ id: string }>(`select id from public.profiles`));
+    expect(r.rows.map((row) => row.id)).toEqual([w.alice]);
+    const members = await as(c, w.alice, () => c.query<{ id: string; display_name: string }>(`select * from public.list_project_members($1)`, [w.project]));
+    const ids = members.rows.map((m) => m.id).sort();
+    // 已核准且同 project：admin、admin2、alice、bob（pending、disabled 不列）
+    expect(ids).toEqual([w.admin, w.admin2, w.alice, w.bob].sort());
+    expect(Object.keys(members.rows[0]!).sort()).toEqual(['display_name', 'id']);
+  });
+});
+
+describe('3. 管理者也改不了別人的事件', () => {
+  it('管理者用函式改、刪別人的事件被拒絕', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { what: '原本' });
+    expect((await fails(updateEvent(c, w.admin, ev.id, ev.revision, { what: '被改' }))).code).toBe('PB403');
+    const del = await fails(as(c, w.admin, () => c.query(`select public.delete_event($1::uuid, $2::int)`, [ev.id, ev.revision])));
+    expect(del.code).toBe('PB403');
+    const after = await c.query<{ what: string; revision: number }>(`select what, revision from public.events where id = $1`, [ev.id]);
+    expect(after.rows[0]).toMatchObject({ what: '原本', revision: 1 });
+  });
+
+  it('管理者直接寫 events 沒有權限；對自己的事件與成員相同', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    expect((await fails(as(c, w.admin, () => c.query(`update public.events set what = 'x' where id = $1`, [ev.id])))).code).toBe('42501');
+    const mine = await createEvent(c, w.admin, w.project, { what: '管理者自己的' });
+    const changed = await updateEvent(c, w.admin, mine.id, mine.revision, { what: '管理者改自己的' });
+    expect(changed.revision).toBe(2);
+  });
+
+  it('管理者不是 project 成員就看不到該 project 的事件', async () => {
+    const ev = await createEvent(c, w.alice, w.otherProject);
+    const r = await as(c, w.admin, () => c.query(`select * from public.events where id = $1`, [ev.id]));
+    expect(r.rowCount).toBe(0);
+  });
+});
+
+describe('4. 成員無法提權', () => {
+  it('不能把自己的 role 改成 admin，也不能改 status', async () => {
+    const role = await fails(as(c, w.alice, () => c.query(`update public.profiles set role = 'admin' where id = $1`, [w.alice])));
+    expect(role.code).toBe('42501');
+    const status = await fails(as(c, w.pending, () => c.query(`update public.profiles set status = 'approved' where id = $1`, [w.pending])));
+    expect(status.code).toBe('42501');
+    const email = await fails(as(c, w.alice, () => c.query(`update public.profiles set email = 'x@example.test' where id = $1`, [w.alice])));
+    expect(email.code).toBe('42501');
+    const row = await c.query<{ role: string; status: string }>(`select role, status from public.profiles where id = $1`, [w.alice]);
+    expect(row.rows[0]).toEqual({ role: 'member', status: 'approved' });
+  });
+
+  it('不能直接新增 profile，也不能呼叫管理者函式', async () => {
+    const ins = await fails(
+      as(c, w.alice, () => c.query(`insert into public.profiles (id, email, display_name, role, status) values (gen_random_uuid(), 'a@example.test', 'a', 'admin', 'approved')`)),
+    );
+    expect(ins.code).toBe('42501');
+    const approve = await fails(as(c, w.alice, () => c.query(`select public.admin_set_account_status($1::uuid, 'approved')`, [w.pending])));
+    expect(approve.code).toBe('PB403');
+    const role = await fails(as(c, w.alice, () => c.query(`select public.admin_set_role($1::uuid, 'admin')`, [w.alice])));
+    expect(role.code).toBe('PB403');
+    const pend = await fails(as(c, w.pending, () => c.query(`select public.admin_set_account_status($1::uuid, 'approved')`, [w.pending])));
+    expect(pend.code).toBe('PB403');
+  });
+
+  it('只有管理者能改固定類別', async () => {
+    const f = await fails(as(c, w.alice, () => c.query(`insert into public.categories (name, color) values ('x', '#000000')`)));
+    expect(f.code).toBe('42501');
+    // 管理者可以；成員的 UPDATE 在 RLS 下影響 0 列
+    await as(c, w.admin, () => c.query(`insert into public.categories (name, color) values ($1, '#000000')`, [`c-${Date.now()}`]));
+    const u = await as(c, w.alice, () => c.query(`update public.categories set name = 'hacked' where id = $1`, [w.category]));
+    expect(u.rowCount).toBe(0);
+  });
+
+  it('管理者核准、改角色可用，且不能對自己動手', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'approved')`, [w.pending]));
+    const row = await c.query<{ status: string; approved_by: string }>(`select status, approved_by from public.profiles where id = $1`, [w.pending]);
+    expect(row.rows[0]).toEqual({ status: 'approved', approved_by: w.admin });
+    await as(c, w.admin, () => c.query(`select public.admin_set_role($1::uuid, 'admin')`, [w.pending]));
+    const self = await fails(as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'disabled')`, [w.admin])));
+    expect(self.code).toBe('PB403');
+    const selfRole = await fails(as(c, w.admin, () => c.query(`select public.admin_set_role($1::uuid, 'member')`, [w.admin])));
+    expect(selfRole.code).toBe('PB403');
+  });
+});
+
+describe('5. 已停用的人什麼都讀不到、寫不進去', () => {
+  it('讀不到事件、tag、類別、project，連自己的 profile 都讀不到', async () => {
+    await createEvent(c, w.alice, w.project, { tags: ['t'] });
+    for (const table of ['events', 'event_tags', 'event_revisions', 'tags', 'categories', 'projects', 'project_members', 'profiles', 'audit_log']) {
+      expect(await count(w.disabled, table), table).toBe(0);
+    }
+  });
+
+  it('寫不進去：新增、匯入、改自己的名字、成員名單都被擋', async () => {
+    expect((await fails(createEvent(c, w.disabled, w.project))).code).toBe('PB403');
+    const imp = await fails(as(c, w.disabled, () => c.query(`select public.import_events($1::uuid, '[]'::jsonb)`, [w.project])));
+    expect(imp.code).toBe('PB403');
+    const list = await fails(as(c, w.disabled, () => c.query(`select * from public.list_project_members($1)`, [w.project])));
+    expect(list.code).toBe('PB403');
+    const name = await as(c, w.disabled, () => c.query(`update public.profiles set display_name = 'x' where id = $1`, [w.disabled]));
+    expect(name.rowCount).toBe(0);
+    const tag = await fails(as(c, w.disabled, () => c.query(`insert into public.tags (user_id, name) values ($1, 'x')`, [w.disabled])));
+    expect(tag.code).toBe('42501'); // RLS with check 拒絕時也是 42501
+  });
+
+  it('停用前的事件仍在，別人讀得到；停用後原本能改的事件改不了', async () => {
+    const ev = await createEvent(c, w.disabled, w.project).catch(() => null);
+    expect(ev).toBeNull();
+    // 先建立再停用：用 bob 建立事件，停用 bob 後他改不了
+    const mine = await createEvent(c, w.bob, w.project);
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'disabled')`, [w.bob]));
+    expect((await fails(updateEvent(c, w.bob, mine.id, mine.revision, { what: '停用後' }))).code).toBe('PB403');
+    const seen = await as(c, w.alice, () => c.query(`select * from public.events where id = $1`, [mine.id]));
+    expect(seen.rowCount).toBe(1);
+  });
+});
+
+describe('6. 修改與刪除都產生 event_revisions 與 audit_log，且這兩張表改不動', () => {
+  it('新增、修改、刪除、還原各一版，tag 變動也算一版，內容沒變不算', async () => {
+    const created = await createEvent(c, w.alice, w.project, { what: 'v1', tags: ['a'] });
+    expect(created.revision).toBe(1);
+
+    const same = await updateEvent(c, w.alice, created.id, 1, { what: 'v1', tags: ['a'] });
+    expect(same.revision).toBe(1);
+
+    const tagOnly = await updateEvent(c, w.alice, created.id, 1, { what: 'v1', tags: ['a', 'b'] });
+    expect(tagOnly.revision).toBe(2);
+
+    const edited = await updateEvent(c, w.alice, created.id, 2, { what: 'v3', tags: ['a', 'b'] });
+    expect(edited.revision).toBe(3);
+
+    const deleted = await as(c, w.alice, () => c.query<{ e: { revision: number; deleted_at: string | null } }>(`select public.delete_event($1::uuid, 3) as e`, [created.id]));
+    expect(deleted.rows[0]!.e.revision).toBe(4);
+    expect(deleted.rows[0]!.e.deleted_at).not.toBeNull();
+
+    const restored = await as(c, w.alice, () => c.query<{ e: { revision: number; deleted_at: string | null } }>(`select public.restore_event($1::uuid, 4) as e`, [created.id]));
+    expect(restored.rows[0]!.e.revision).toBe(5);
+    expect(restored.rows[0]!.e.deleted_at).toBeNull();
+
+    const revs = await c.query<{ revision: number; change_type: string; changed_by: string; snapshot: { what: string; tags: string[] } }>(
+      `select revision, change_type, changed_by, snapshot from public.event_revisions where event_id = $1 order by revision`,
+      [created.id],
+    );
+    expect(revs.rows.map((r) => [r.revision, r.change_type])).toEqual([
+      [1, 'create'], [2, 'update'], [3, 'update'], [4, 'delete'], [5, 'restore'],
+    ]);
+    expect(revs.rows.every((r) => r.changed_by === w.alice)).toBe(true);
+    expect(revs.rows[0]!.snapshot).toMatchObject({ what: 'v1', tags: ['a'] });
+    expect(revs.rows[1]!.snapshot).toMatchObject({ what: 'v1', tags: ['a', 'b'] });
+    expect(revs.rows[2]!.snapshot).toMatchObject({ what: 'v3' });
+
+    const audit = await as(c, w.admin, () =>
+      c.query<{ action: string; actor_id: string }>(`select action, actor_id from public.audit_log where target_type = 'event' and target_id = $1 order by id`, [created.id]),
+    );
+    expect(audit.rows.map((r) => r.action)).toEqual(['event.create', 'event.update', 'event.update', 'event.delete', 'event.restore']);
+    expect(audit.rows.every((r) => r.actor_id === w.alice)).toBe(true);
+  });
+
+  it('稽核紀錄不含事件內文與 email', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { what: '機密內文XYZ', result: '機密成果', motivation: '機密動機' });
+    const rows = await c.query<{ detail: unknown }>(`select detail from public.audit_log where target_id = $1`, [ev.id]);
+    const text = JSON.stringify(rows.rows);
+    expect(text).not.toContain('機密');
+    expect(text).not.toContain('@');
+  });
+
+  it('只有管理者讀得到 audit_log，成員讀到 0 列', async () => {
+    await createEvent(c, w.alice, w.project);
+    expect(await count(w.admin, 'audit_log')).toBeGreaterThan(0);
+    expect(await count(w.alice, 'audit_log')).toBe(0);
+  });
+
+  it('event_revisions 與 audit_log 沒有人能修改、刪除、清空（含資料表擁有者）', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    // 一般使用者與管理者：沒有權限
+    for (const who of [w.alice, w.admin]) {
+      expect((await fails(as(c, who, () => c.query(`update public.event_revisions set revision = 99 where event_id = $1`, [ev.id])))).code).toBe('42501');
+      expect((await fails(as(c, who, () => c.query(`delete from public.event_revisions where event_id = $1`, [ev.id])))).code).toBe('42501');
+      expect((await fails(as(c, who, () => c.query(`update public.audit_log set action = 'x'`)))).code).toBe('42501');
+      expect((await fails(as(c, who, () => c.query(`delete from public.audit_log`)))).code).toBe('42501');
+      expect((await fails(as(c, who, () => c.query(`insert into public.audit_log (action, target_type) values ('x', 'y')`)))).code).toBe('42501');
+    }
+    // 資料表擁有者（維運者的 SQL）：觸發器擋下
+    expect((await fails(owner(c, `update public.event_revisions set revision = 99 where event_id = $1`, [ev.id]))).code).toBe('PB403');
+    expect((await fails(owner(c, `delete from public.event_revisions where event_id = $1`, [ev.id]))).code).toBe('PB403');
+    expect((await fails(owner(c, `truncate public.event_revisions`))).code).toBe('PB403');
+    expect((await fails(owner(c, `update public.audit_log set action = 'x'`))).code).toBe('PB403');
+    expect((await fails(owner(c, `delete from public.audit_log`))).code).toBe('PB403');
+    expect((await fails(owner(c, `truncate public.audit_log`))).code).toBe('PB403');
+    // 事件也不能真正刪除
+    expect((await fails(owner(c, `delete from public.events where id = $1`, [ev.id]))).code).toBe('PB403');
+  });
+
+  it('帳號管理操作寫入 audit_log，且不含 email', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'approved')`, [w.pending]));
+    await as(c, w.admin, () => c.query(`select public.admin_set_role($1::uuid, 'admin')`, [w.pending]));
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'disabled')`, [w.pending]));
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'approved')`, [w.pending]));
+    const rows = await as(c, w.admin, () =>
+      c.query<{ action: string; actor_id: string; detail: unknown }>(`select action, actor_id, detail from public.audit_log where target_type = 'profile' and target_id = $1 order by id`, [w.pending]),
+    );
+    expect(rows.rows.map((r) => r.action)).toEqual(['account.approve', 'account.role_change', 'account.disable', 'account.enable']);
+    expect(rows.rows.every((r) => r.actor_id === w.admin)).toBe(true);
+    expect(JSON.stringify(rows.rows)).not.toContain('@');
+  });
+});
+
+describe('7. 事件不能掛別人的 tag', () => {
+  it('用函式時 tag 一律解析成事件擁有者自己的，不會動到別人的 tag', async () => {
+    const a = await createEvent(c, w.alice, w.project, { tags: ['shared'] });
+    const b = await createEvent(c, w.bob, w.project, { tags: ['SHARED'] });
+    const tags = await c.query<{ id: string; user_id: string }>(
+      `select t.id, t.user_id from public.event_tags et join public.tags t on t.id = et.tag_id where et.event_id = any ($1::uuid[])`,
+      [[a.id, b.id]],
+    );
+    expect(tags.rowCount).toBe(2);
+    const owners = new Map(tags.rows.map((r) => [r.id, r.user_id]));
+    expect(owners.get(a.tag_ids[0]!)).toBe(w.alice);
+    expect(owners.get(b.tag_ids[0]!)).toBe(w.bob);
+    expect(a.tag_ids[0]).not.toBe(b.tag_ids[0]);
+  });
+
+  it('直接把別人的 tag 掛到事件上，資料庫約束拒絕', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    const bobTag = (await c.query<{ id: string }>(`insert into public.tags (user_id, name) values ($1, 'bobs') returning id`, [w.bob])).rows[0]!.id;
+    // 登記為 alice 的列：tag 不屬於 alice
+    const wrongTagOwner = await fails(owner(c, `insert into public.event_tags (event_id, tag_id, user_id) values ($1, $2, $3)`, [ev.id, bobTag, w.alice]));
+    expect(wrongTagOwner.code).toBe('23503');
+    // 登記為 bob 的列：事件不屬於 bob（外鍵延後檢查，立即檢查才看得到）
+    await c.query('savepoint s7');
+    await c.query(`insert into public.event_tags (event_id, tag_id, user_id) values ($1, $2, $3)`, [ev.id, bobTag, w.bob]);
+    const wrongEventOwner = await fails(owner(c, 'set constraints all immediate'));
+    expect(wrongEventOwner.code).toBe('23503');
+    await c.query('rollback to savepoint s7');
+  });
+
+  it('成員不能直接寫 event_tags；只能刪改自己的 tag', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { tags: ['mine'] });
+    const bobTag = (await c.query<{ id: string }>(`insert into public.tags (user_id, name) values ($1, 'bobs') returning id`, [w.bob])).rows[0]!.id;
+    expect((await fails(as(c, w.alice, () => c.query(`insert into public.event_tags (event_id, tag_id, user_id) values ($1, $2, $3)`, [ev.id, bobTag, w.alice])))).code).toBe('42501');
+    expect((await fails(as(c, w.alice, () => c.query(`insert into public.tags (user_id, name) values ($1, 'x')`, [w.bob])))).code).toBe('42501');
+    const rename = await as(c, w.alice, () => c.query(`update public.tags set name = 'hijack' where id = $1`, [bobTag]));
+    expect(rename.rowCount).toBe(0);
+    const del = await as(c, w.alice, () => c.query(`delete from public.tags where id = $1`, [bobTag]));
+    expect(del.rowCount).toBe(0);
+    // 自己的 tag 被事件使用中時刪不掉
+    const used = await fails(as(c, w.alice, () => c.query(`delete from public.tags where id = $1`, [ev.tag_ids[0]])));
+    expect(used.code).toBe('23503');
+    // 所有已核准的成員都讀得到所有 tag
+    const seen = await as(c, w.alice, () => c.query(`select * from public.tags where id = $1`, [bobTag]));
+    expect(seen.rowCount).toBe(1);
+  });
+});
+
+describe('8. 最後一位管理者無法被停用或降級', () => {
+  it('兩位管理者時可以停用其中一位，剩一位時不能再停用或降級', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'disabled')`, [w.admin2]));
+    // 以資料表擁有者的身分（維運者 SQL）也擋得下來
+    const disable = await fails(owner(c, `update public.profiles set status = 'disabled' where id = $1`, [w.admin]));
+    expect(disable.code).toBe('PB409');
+    expect(disable.message).toBe('last_admin');
+    const demote = await fails(owner(c, `update public.profiles set role = 'member' where id = $1`, [w.admin]));
+    expect(demote.code).toBe('PB409');
+    const remove = await fails(owner(c, `delete from public.profiles where id = $1`, [w.admin]));
+    expect(remove.code).toBe('PB409');
+    const row = await c.query<{ role: string; status: string }>(`select role, status from public.profiles where id = $1`, [w.admin]);
+    expect(row.rows[0]).toEqual({ role: 'admin', status: 'approved' });
+  });
+
+  it('降級另一位管理者後，剩下的那位也不能被降級', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_set_role($1::uuid, 'member')`, [w.admin2]));
+    const f = await fails(owner(c, `update public.profiles set role = 'member' where id = $1`, [w.admin]));
+    expect(f.code).toBe('PB409');
+  });
+
+  it('已停用的管理者不算數：只剩一位已核准管理者時，他不能被降級', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_set_account_status($1::uuid, 'disabled')`, [w.admin2]));
+    const f = await fails(owner(c, `update public.profiles set role = 'member' where id = $1`, [w.admin]));
+    expect(f.code).toBe('PB409');
+  });
+});
+
+describe('版本衝突、欄位約束', () => {
+  it('帶舊版本號修改被拒絕且不寫入', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { what: 'v1' });
+    await updateEvent(c, w.alice, ev.id, 1, { what: 'v2' });
+    const f = await fails(updateEvent(c, w.alice, ev.id, 1, { what: '舊視窗的修改' }));
+    expect(f.code).toBe('PB409');
+    expect(f.message).toBe('version_conflict');
+    const row = await c.query<{ what: string; revision: number }>(`select what, revision from public.events where id = $1`, [ev.id]);
+    expect(row.rows[0]).toEqual({ what: 'v2', revision: 2 });
+    expect((await fails(as(c, w.alice, () => c.query(`select public.delete_event($1::uuid, 1)`, [ev.id])))).code).toBe('PB409');
+  });
+
+  it('已刪除的事件要先還原才能改；重複刪除被拒絕', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    await as(c, w.alice, () => c.query(`select public.delete_event($1::uuid, 1)`, [ev.id]));
+    expect((await fails(updateEvent(c, w.alice, ev.id, 2))).message).toBe('event_deleted');
+    expect((await fails(as(c, w.alice, () => c.query(`select public.delete_event($1::uuid, 2)`, [ev.id])))).code).toBe('PB422');
+  });
+
+  it('使用者不能指定 revision、user_id、project_id（直接寫入沒有權限，函式不接受）', async () => {
+    const ev = await createEvent(c, w.alice, w.project);
+    expect(ev.revision).toBe(1);
+    expect(ev.user_id).toBe(w.alice);
+    // 即使是擁有者身分的 SQL，也不能改建立後不可變的欄位
+    expect((await fails(owner(c, `update public.events set user_id = $2 where id = $1`, [ev.id, w.bob]))).code).toBe('PB403');
+    expect((await fails(owner(c, `update public.events set project_id = $2 where id = $1`, [ev.id, w.otherProject]))).code).toBe('PB403');
+    expect((await fails(owner(c, `update public.events set created_at = now() - interval '1 day' where id = $1`, [ev.id]))).code).toBe('PB403');
+    // 擁有者身分直接改內文時，版本號仍由資料庫遞增，不是由寫入者決定
+    await c.query(`update public.events set what = 'sql', revision = 99 where id = $1`, [ev.id]);
+    const row = await c.query<{ revision: number }>(`select revision from public.events where id = $1`, [ev.id]);
+    expect(row.rows[0]!.revision).toBe(2);
+  });
+
+  const invalid: [string, Parameters<typeof createEvent>[3], string][] = [
+    ['做了什麼空白', { what: '   ' }, 'what_required'],
+    ['做了什麼太長', { what: 'x'.repeat(2001) }, 'what_too_long'],
+    ['成果太長', { result: 'x'.repeat(2001) }, 'result_too_long'],
+    ['動機太長', { motivation: 'x'.repeat(2001) }, 'motivation_too_long'],
+    ['未來日期', { date: '2999-01-01' }, 'future_date'],
+    ['自行輸入類別只有空白', { custom: '   ' }, 'category_blank'],
+    ['自行輸入類別太長', { custom: 'x'.repeat(51) }, 'category_too_long'],
+    ['固定與自行輸入並存', { categoryId: '00000000-0000-0000-0000-000000000000', custom: 'x' }, 'category_conflict'],
+    ['tag 空白', { tags: ['  '] }, 'tag_invalid'],
+    ['tag 太長', { tags: ['x'.repeat(31)] }, 'tag_invalid'],
+  ];
+  it.each(invalid)('拒絕：%s', async (_name, overrides, key) => {
+    const f = await fails(createEvent(c, w.alice, w.project, overrides));
+    expect(f.code).toBe('PB422');
+    expect(f.message).toBe(key);
+  });
+
+  it('已停用的類別不能選，但已使用的事件保持原樣', async () => {
+    const f = await fails(createEvent(c, w.alice, w.project, { categoryId: w.inactiveCategory }));
+    expect(f.message).toBe('category_inactive');
+    const ev = await createEvent(c, w.alice, w.project, { categoryId: w.category });
+    await c.query(`update public.categories set is_active = false where id = $1`, [w.category]);
+    const kept = await updateEvent(c, w.alice, ev.id, 1, { categoryId: w.category, what: '改了內文但類別沿用' });
+    expect(kept.category_id).toBe(w.category);
+    const switched = await fails(updateEvent(c, w.alice, ev.id, 2, { categoryId: w.inactiveCategory }));
+    expect(switched.message).toBe('category_inactive');
+  });
+
+  it('自行輸入的類別會去除前後空白', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { custom: '  設計  ' });
+    expect(ev.category_custom).toBe('設計');
+  });
+});
+
+describe('6. 匯入：全成功或全不變', () => {
+  const row = (what: string, extra: Record<string, unknown> = {}) => ({
+    event_date: '2020-01-02', what, result: '', motivation: '', category: '', tags: [], ...extra,
+  });
+  const importRows = (who: string, rows: unknown[], project = w.project) =>
+    as(c, who, () => c.query<{ r: { created: number; skipped_duplicates: number } }>(`select public.import_events($1::uuid, $2::jsonb) as r`, [project, JSON.stringify(rows)]));
+  const eventCount = async (): Promise<number> =>
+    Number((await c.query<{ n: string }>(`select count(*) as n from public.events where project_id = $1`, [w.project])).rows[0]!.n);
+
+  it('任何一列不合格就整批不寫入，回報列號與原因', async () => {
+    const before = await eventCount();
+    const f = await fails(importRows(w.alice, [row('好的'), row('好的 2'), row('   '), row('也好', { event_date: '2999-01-01' })]));
+    expect(f.code).toBe('PB422');
+    expect(f.message).toBe('import_invalid');
+    expect(await eventCount()).toBe(before);
+    const errors = await c.query(`select 1`); // 連線仍可用
+    expect(errors.rowCount).toBe(1);
+  });
+
+  it('錯誤明細包含列號與原因', async () => {
+    let detail = '';
+    try {
+      await importRows(w.alice, [row('好的'), row('   '), row('x', { event_date: '2999-01-01' })]);
+    } catch (error) {
+      detail = (error as { detail?: string }).detail ?? '';
+    }
+    expect(JSON.parse(detail)).toEqual([
+      { row: 2, message: 'what_required' },
+      { row: 3, message: 'future_date' },
+    ]);
+  });
+
+  it('檔案裡有別的欄位（例如 user_id）整批拒絕', async () => {
+    const f = await fails(importRows(w.alice, [row('好的'), row('別人的', { user_id: w.bob })]));
+    expect(f.message).toBe('import_invalid');
+    expect(await eventCount()).toBe(0);
+  });
+
+  it('成功時只建立匯入者本人的事件，每筆有 create 修改紀錄，稽核只有一筆 event.import', async () => {
+    const r = await importRows(w.alice, [row('一', { tags: ['t1', 'T1', 't2'], category: '' }), row('二', { category: '自訂類別' })]);
+    expect(r.rows[0]!.r).toEqual({ created: 2, skipped_duplicates: 0 });
+    const events = await c.query<{ user_id: string; revision: number; category_custom: string | null }>(
+      `select user_id, revision, category_custom from public.events where project_id = $1 order by what`,
+      [w.project],
+    );
+    expect(events.rows.map((e) => e.user_id)).toEqual([w.alice, w.alice]);
+    expect(events.rows[1]!.category_custom).toBe('自訂類別');
+    const revs = await c.query(`select 1 from public.event_revisions r join public.events e on e.id = r.event_id where e.project_id = $1 and r.change_type = 'create'`, [w.project]);
+    expect(revs.rowCount).toBe(2);
+    const audit = await c.query<{ action: string; detail: { created: number; skipped_duplicates: number } }>(
+      `select action, detail from public.audit_log where actor_id = $1 and action like 'event.%'`,
+      [w.alice],
+    );
+    expect(audit.rows).toEqual([{ action: 'event.import', detail: { created: 2, skipped_duplicates: 0 } }]);
+    // 'T1' 與 't1' 是同一個 tag
+    const tags = await c.query(`select 1 from public.tags where user_id = $1`, [w.alice]);
+    expect(tags.rowCount).toBe(2);
+  });
+
+  it('名稱符合固定類別就對應過去', async () => {
+    const name = (await c.query<{ name: string }>(`select name from public.categories where id = $1`, [w.category])).rows[0]!.name;
+    await importRows(w.alice, [row('對應', { category: name.toUpperCase() })]);
+    const ev = await c.query<{ category_id: string | null; category_custom: string | null }>(`select category_id, category_custom from public.events where project_id = $1`, [w.project]);
+    expect(ev.rows[0]).toEqual({ category_id: w.category, category_custom: null });
+  });
+
+  it('重複列跳過並計數：檔案內重複、與自己既有事件重複；別人的相同內容不算重複', async () => {
+    await createEvent(c, w.bob, w.project, { what: '一' });
+    const first = await importRows(w.alice, [row('一'), row('一'), row('二')]);
+    expect(first.rows[0]!.r).toEqual({ created: 2, skipped_duplicates: 1 });
+    const again = await importRows(w.alice, [row('一'), row('二')]);
+    expect(again.rows[0]!.r).toEqual({ created: 0, skipped_duplicates: 2 });
+  });
+
+  it('超過筆數上限整批拒絕', async () => {
+    const rows = Array.from({ length: 1001 }, (_, i) => row(`事件 ${i}`));
+    const f = await fails(importRows(w.alice, rows));
+    expect(f.message).toBe('import_invalid');
+  });
+
+  it('其中一列的 tag 不合格，前面合格的列也不寫入', async () => {
+    const before = await eventCount();
+    const f = await fails(importRows(w.alice, [row('好'), row('壞', { tags: ['x'.repeat(31)] })]));
+    expect(f.message).toBe('import_invalid');
+    expect(await eventCount()).toBe(before);
+  });
+});
+
+describe('資料庫整體設定', () => {
+  it('public 與 private 的每張資料表都啟用 RLS', async () => {
+    const r = await c.query<{ t: string }>(
+      `select n.nspname || '.' || cl.relname as t
+       from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
+       where cl.relkind in ('r', 'p') and n.nspname in ('public', 'private') and not cl.relrowsecurity`,
+    );
+    expect(r.rows).toEqual([]);
+  });
+
+  it('anon 對 public 沒有任何資料表權限，也不能執行任何函式', async () => {
+    const tables = await c.query<{ t: string }>(
+      `select cl.relname as t from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
+       where n.nspname = 'public' and cl.relkind in ('r', 'v', 'm', 'p')
+         and (has_table_privilege('anon', cl.oid, 'select') or has_table_privilege('anon', cl.oid, 'insert')
+              or has_table_privilege('anon', cl.oid, 'update') or has_table_privilege('anon', cl.oid, 'delete'))`,
+    );
+    expect(tables.rows).toEqual([]);
+    const fns = await c.query<{ f: string }>(
+      `select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
+         and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`,
+    );
+    expect(fns.rows).toEqual([]);
+  });
+
+  it('authenticated 對 public 沒有直接寫入 events、event_tags、event_revisions、audit_log、profiles 的資料表層級權限', async () => {
+    const r = await c.query<{ t: string }>(
+      `select cl.relname as t from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
+       where n.nspname = 'public' and cl.relname in ('events', 'event_tags', 'event_revisions', 'audit_log', 'profiles', 'projects', 'project_members')
+         and (has_table_privilege('authenticated', cl.oid, 'insert') or has_table_privilege('authenticated', cl.oid, 'delete')
+              or has_table_privilege('authenticated', cl.oid, 'truncate'))`,
+    );
+    expect(r.rows).toEqual([]);
+  });
+});
