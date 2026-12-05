@@ -58,6 +58,7 @@ export async function as<T>(c: pg.Client, who: string, fn: () => Promise<T>): Pr
 export interface Failure {
   code: string | undefined;
   message: string;
+  detail: string | undefined;
 }
 
 /** 預期失敗：回傳錯誤的 SQLSTATE 與訊息。若竟然成功就讓測試失敗。 */
@@ -66,8 +67,8 @@ export async function fails(promise: Promise<unknown>): Promise<Failure> {
   try {
     await promise;
   } catch (error) {
-    const e = error as { code?: string; message?: string };
-    failure = { code: e.code, message: e.message ?? '' };
+    const e = error as { code?: string; message?: string; detail?: string };
+    failure = { code: e.code, message: e.message ?? '', detail: e.detail };
   }
   if (failure === null) throw new Error('預期失敗，但動作成功了');
   return failure;
@@ -137,6 +138,8 @@ export interface EventOverrides {
   categoryId?: string | null;
   custom?: string | null;
   tags?: string[];
+  /** 使用者本機的今天（YYYY-MM-DD）；不給就用資料庫的 UTC 今天。 */
+  today?: string;
 }
 
 export interface EventJson {
@@ -157,8 +160,8 @@ export interface EventJson {
 export async function createEvent(c: pg.Client, who: string, project: string, o: EventOverrides = {}): Promise<EventJson> {
   const r = await as(c, who, () =>
     c.query<{ e: EventJson }>(
-      `select public.create_event($1::uuid, $2::date, $3, $4, $5, $6::uuid, $7, $8::text[]) as e`,
-      [project, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? []],
+      `select public.create_event($1::uuid, $2::date, $3, $4, $5, $6::uuid, $7, $8::text[], $9::date) as e`,
+      [project, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? [], o.today ?? null],
     ),
   );
   return r.rows[0]!.e;
@@ -167,8 +170,8 @@ export async function createEvent(c: pg.Client, who: string, project: string, o:
 export async function updateEvent(c: pg.Client, who: string, id: string, revision: number, o: EventOverrides = {}): Promise<EventJson> {
   const r = await as(c, who, () =>
     c.query<{ e: EventJson }>(
-      `select public.update_event($1::uuid, $2::int, $3::date, $4, $5, $6, $7::uuid, $8, $9::text[]) as e`,
-      [id, revision, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? []],
+      `select public.update_event($1::uuid, $2::int, $3::date, $4, $5, $6, $7::uuid, $8, $9::text[], $10::date) as e`,
+      [id, revision, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? [], o.today ?? null],
     ),
   );
   return r.rows[0]!.e;

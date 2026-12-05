@@ -224,8 +224,8 @@ describe('5. 已停用的人什麼都讀不到、寫不進去', () => {
     expect(list.code).toBe('PB403');
     const name = await as(c, w.disabled, () => c.query(`update public.profiles set display_name = 'x' where id = $1`, [w.disabled]));
     expect(name.rowCount).toBe(0);
-    const tag = await fails(as(c, w.disabled, () => c.query(`insert into public.tags (user_id, name) values ($1, 'x')`, [w.disabled])));
-    expect(tag.code).toBe('42501'); // RLS with check 拒絕時也是 42501
+    const tag = await fails(as(c, w.disabled, () => c.query(`select public.create_tag($1::uuid, 'x')`, [w.project])));
+    expect(tag.code).toBe('PB403');
   });
 
   it('停用前的事件仍在，別人讀得到；停用後原本能改的事件改不了', async () => {
@@ -330,50 +330,153 @@ describe('6. 修改與刪除都產生 event_revisions 與 audit_log，且這兩�
   });
 });
 
-describe('7. 事件不能掛別人的 tag', () => {
-  it('用函式時 tag 一律解析成事件擁有者自己的，不會動到別人的 tag', async () => {
+describe('7. tag 在 project 內共用，不能跨 project', () => {
+  const callTag = (who: string, text: string, params: unknown[]) => as(c, who, () => c.query<{ r: Record<string, unknown> }>(text, params));
+
+  it('同一 project 的成員用到同名 tag（不分大小寫）是同一個 tag；不同 project 各自獨立', async () => {
     const a = await createEvent(c, w.alice, w.project, { tags: ['shared'] });
     const b = await createEvent(c, w.bob, w.project, { tags: ['SHARED'] });
-    const tags = await c.query<{ id: string; user_id: string }>(
-      `select t.id, t.user_id from public.event_tags et join public.tags t on t.id = et.tag_id where et.event_id = any ($1::uuid[])`,
-      [[a.id, b.id]],
-    );
-    expect(tags.rowCount).toBe(2);
-    const owners = new Map(tags.rows.map((r) => [r.id, r.user_id]));
-    expect(owners.get(a.tag_ids[0]!)).toBe(w.alice);
-    expect(owners.get(b.tag_ids[0]!)).toBe(w.bob);
-    expect(a.tag_ids[0]).not.toBe(b.tag_ids[0]);
+    expect(a.tag_ids[0]).toBe(b.tag_ids[0]);
+    const other = await createEvent(c, w.alice, w.otherProject, { tags: ['shared'] });
+    expect(other.tag_ids[0]).not.toBe(a.tag_ids[0]);
+    const created = await c.query<{ created_by: string }>(`select created_by from public.tags where id = $1`, [a.tag_ids[0]]);
+    expect(created.rows[0]!.created_by).toBe(w.alice);
   });
 
-  it('直接把別人的 tag 掛到事件上，資料庫約束拒絕', async () => {
+  it('把別的 project 的 tag 掛到事件上，資料庫約束拒絕', async () => {
     const ev = await createEvent(c, w.alice, w.project);
-    const bobTag = (await c.query<{ id: string }>(`insert into public.tags (user_id, name) values ($1, 'bobs') returning id`, [w.bob])).rows[0]!.id;
-    // 登記為 alice 的列：tag 不屬於 alice
-    const wrongTagOwner = await fails(owner(c, `insert into public.event_tags (event_id, tag_id, user_id) values ($1, $2, $3)`, [ev.id, bobTag, w.alice]));
-    expect(wrongTagOwner.code).toBe('23503');
-    // 登記為 bob 的列：事件不屬於 bob（外鍵延後檢查，立即檢查才看得到）
+    const foreign = (await c.query<{ id: string }>(`insert into public.tags (project_id, created_by, name) values ($1, $2, 'foreign') returning id`, [w.otherProject, w.alice])).rows[0]!.id;
+    const wrongProject = await fails(owner(c, `insert into public.event_tags (event_id, tag_id, project_id) values ($1, $2, $3)`, [ev.id, foreign, w.project]));
+    expect(wrongProject.code).toBe('23503');
+    // 登記為別的 project：事件不屬於那個 project（外鍵延後檢查，立即檢查才看得到）
     await c.query('savepoint s7');
-    await c.query(`insert into public.event_tags (event_id, tag_id, user_id) values ($1, $2, $3)`, [ev.id, bobTag, w.bob]);
-    const wrongEventOwner = await fails(owner(c, 'set constraints all immediate'));
-    expect(wrongEventOwner.code).toBe('23503');
+    await c.query(`insert into public.event_tags (event_id, tag_id, project_id) values ($1, $2, $3)`, [ev.id, foreign, w.otherProject]);
+    const wrongEvent = await fails(owner(c, 'set constraints all immediate'));
+    expect(wrongEvent.code).toBe('23503');
     await c.query('rollback to savepoint s7');
   });
 
-  it('成員不能直接寫 event_tags；只能刪改自己的 tag', async () => {
+  it('成員不能直接寫 tags 與 event_tags，只能讀自己 project 的 tag', async () => {
     const ev = await createEvent(c, w.alice, w.project, { tags: ['mine'] });
-    const bobTag = (await c.query<{ id: string }>(`insert into public.tags (user_id, name) values ($1, 'bobs') returning id`, [w.bob])).rows[0]!.id;
-    expect((await fails(as(c, w.alice, () => c.query(`insert into public.event_tags (event_id, tag_id, user_id) values ($1, $2, $3)`, [ev.id, bobTag, w.alice])))).code).toBe('42501');
-    expect((await fails(as(c, w.alice, () => c.query(`insert into public.tags (user_id, name) values ($1, 'x')`, [w.bob])))).code).toBe('42501');
-    const rename = await as(c, w.alice, () => c.query(`update public.tags set name = 'hijack' where id = $1`, [bobTag]));
-    expect(rename.rowCount).toBe(0);
-    const del = await as(c, w.alice, () => c.query(`delete from public.tags where id = $1`, [bobTag]));
-    expect(del.rowCount).toBe(0);
-    // 自己的 tag 被事件使用中時刪不掉
-    const used = await fails(as(c, w.alice, () => c.query(`delete from public.tags where id = $1`, [ev.tag_ids[0]])));
-    expect(used.code).toBe('23503');
-    // 所有已核准的成員都讀得到所有 tag
-    const seen = await as(c, w.alice, () => c.query(`select * from public.tags where id = $1`, [bobTag]));
-    expect(seen.rowCount).toBe(1);
+    const tagId = ev.tag_ids[0]!;
+    const attempts: [string, unknown[]][] = [
+      [`insert into public.event_tags (event_id, tag_id, project_id) values ($1, $2, $3)`, [ev.id, tagId, w.project]],
+      [`insert into public.tags (project_id, created_by, name) values ($1, $2, 'x')`, [w.project, w.alice]],
+      [`update public.tags set name = 'hijack' where id = $1`, [tagId]],
+      [`delete from public.tags where id = $1`, [tagId]],
+    ];
+    for (const [sql, params] of attempts) {
+      expect((await fails(as(c, w.alice, () => c.query(sql, params)))).code, sql).toBe('42501');
+    }
+    const foreign = (await c.query<{ id: string }>(`insert into public.tags (project_id, created_by, name) values ($1, $2, 'foreign') returning id`, [w.otherProject, w.alice])).rows[0]!.id;
+    expect((await as(c, w.bob, () => c.query(`select 1 from public.tags where id = $1`, [tagId]))).rowCount).toBe(1);
+    expect((await as(c, w.bob, () => c.query(`select 1 from public.tags where id = $1`, [foreign]))).rowCount).toBe(0);
+  });
+
+  it('任何成員可以新增、改名；改名後別人事件的 tag 跟著變，但不產生新版本，舊快照保留原名', async () => {
+    const ev = await createEvent(c, w.alice, w.project, { tags: ['old-name'] });
+    const tagId = ev.tag_ids[0]!;
+    const renamed = await callTag(w.bob, `select public.rename_tag($1::uuid, 'new-name') as r`, [tagId]);
+    expect(renamed.rows[0]!.r).toMatchObject({ id: tagId, name: 'new-name' });
+    const after = await c.query<{ revision: number }>(`select revision from public.events where id = $1`, [ev.id]);
+    expect(after.rows[0]!.revision).toBe(1);
+    const snap = await c.query<{ snapshot: { tags: string[] } }>(`select snapshot from public.event_revisions where event_id = $1`, [ev.id]);
+    expect(snap.rows[0]!.snapshot.tags).toEqual(['old-name']);
+    const created = await callTag(w.bob, `select public.create_tag($1::uuid, '  fresh  ') as r`, [w.project]);
+    expect(created.rows[0]!.r).toMatchObject({ name: 'fresh', project_id: w.project });
+    // 已存在（不分大小寫）時回傳既有的那個，不重複建立
+    const again = await callTag(w.alice, `select public.create_tag($1::uuid, 'FRESH') as r`, [w.project]);
+    expect(again.rows[0]!.r).toMatchObject({ id: (created.rows[0]!.r as { id: string }).id });
+    // 與別的 tag 同名（不分大小寫）不能改
+    const dup = await fails(callTag(w.alice, `select public.rename_tag($1::uuid, 'FRESH')`, [tagId]));
+    expect(dup.code).toBe('23505');
+    const blank = await fails(callTag(w.alice, `select public.rename_tag($1::uuid, '   ')`, [tagId]));
+    expect(blank).toMatchObject({ code: 'PB422', message: 'tag_invalid' });
+  });
+
+  it('刪除 tag：從 project 內所有事件移除，事件不產生新版本、修改紀錄不變', async () => {
+    const a = await createEvent(c, w.alice, w.project, { tags: ['doomed', 'keep'] });
+    const b = await createEvent(c, w.bob, w.project, { tags: ['doomed'] });
+    const doomed = a.tag_ids.find((id) => b.tag_ids.includes(id))!;
+    const r = await callTag(w.bob, `select public.delete_tag($1::uuid) as r`, [doomed]);
+    expect(r.rows[0]!.r).toMatchObject({ removed_from_events: 2 });
+    const left = await c.query(`select 1 from public.event_tags where event_id = any ($1::uuid[]) and tag_id = $2`, [[a.id, b.id], doomed]);
+    expect(left.rowCount).toBe(0);
+    expect((await c.query(`select 1 from public.tags where id = $1`, [doomed])).rowCount).toBe(0);
+    const revs = await c.query<{ revision: number }>(`select revision from public.events where id = any ($1::uuid[]) order by created_at`, [[a.id, b.id]]);
+    expect(revs.rows.map((x) => x.revision)).toEqual([1, 1]);
+    expect((await c.query(`select 1 from public.event_revisions where event_id = any ($1::uuid[])`, [[a.id, b.id]])).rowCount).toBe(2);
+    // 沒被刪的 tag 還在
+    expect((await c.query(`select 1 from public.event_tags where event_id = $1`, [a.id])).rowCount).toBe(1);
+  });
+
+  it('新增、改名、刪除各寫一筆稽核紀錄，內容只有 tag 名稱', async () => {
+    const created = (await callTag(w.bob, `select public.create_tag($1::uuid, 'audited') as r`, [w.project])).rows[0]!.r as { id: string };
+    await callTag(w.bob, `select public.rename_tag($1::uuid, 'audited2')`, [created.id]);
+    await callTag(w.bob, `select public.delete_tag($1::uuid)`, [created.id]);
+    const log = await c.query<{ action: string; detail: Record<string, unknown> }>(
+      `select action, detail from public.audit_log where actor_id = $1 and action like 'tag.%' order by id`, [w.bob]);
+    expect(log.rows.map((x) => x.action)).toEqual(['tag.create', 'tag.rename', 'tag.delete']);
+    expect(JSON.stringify(log.rows)).not.toContain('@');
+    expect(log.rows[1]!.detail).toMatchObject({ old_name: 'audited', name: 'audited2' });
+  });
+
+  it('不是這個 project 的成員、未核准、已停用、未登入，都不能動這個 project 的 tag', async () => {
+    const tag = (await c.query<{ id: string }>(`insert into public.tags (project_id, created_by, name) values ($1, $2, 'private') returning id`, [w.otherProject, w.alice])).rows[0]!.id;
+    expect((await fails(callTag(w.bob, `select public.rename_tag($1::uuid, 'x')`, [tag]))).code).toBe('PB404');
+    expect((await fails(callTag(w.bob, `select public.delete_tag($1::uuid)`, [tag]))).code).toBe('PB404');
+    expect((await fails(callTag(w.bob, `select public.create_tag($1::uuid, 'x')`, [w.otherProject]))).code).toBe('PB403');
+    for (const who of [w.pending, w.disabled]) {
+      expect((await fails(callTag(who, `select public.create_tag($1::uuid, 'x')`, [w.project]))).code).toBe('PB403');
+    }
+    expect((await fails(as(c, 'anon', () => c.query(`select public.create_tag($1::uuid, 'x')`, [w.project])))).code).toBe('42501');
+  });
+});
+
+describe('7b. 事件日期的「今天」由前端帶使用者本機日期', () => {
+  const day = (offset: number): string => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const createWith = (today: string | null, date: string) =>
+    as(c, w.alice, () =>
+      c.query<{ e: { id: string; revision: number } }>(
+        `select public.create_event($1::uuid, $2::date, 'x', '', '', null, null, '{}'::text[], $3::date) as e`,
+        [w.project, date, today],
+      ),
+    );
+
+  it('日期不可晚於「使用者的今天」；今天比 UTC 多一天與少一天的使用者規則一致', async () => {
+    await createWith(day(1), day(1)); // 今天是 UTC 明天的使用者，可填自己的今天
+    expect((await fails(createWith(day(1), day(2)))).message).toBe('future_date');
+    await createWith(day(-1), day(-1));
+    expect((await fails(createWith(day(-1), day(0)))).message).toBe('future_date');
+  });
+
+  it('帶來的今天和 UTC 今天相差超過 1 天就拒絕；沒帶就用 UTC 今天', async () => {
+    expect((await fails(createWith(day(2), day(0)))).message).toBe('invalid_today');
+    expect((await fails(createWith(day(-2), day(0)))).message).toBe('invalid_today');
+    await createWith(null, day(0));
+    expect((await fails(createWith(null, day(1)))).message).toBe('future_date');
+  });
+
+  it('修改與匯入也依使用者的今天', async () => {
+    const ev = await createWith(day(1), day(0));
+    const upd = (today: string, date: string) =>
+      as(c, w.alice, () =>
+        c.query(`select public.update_event($1::uuid, 1, $2::date, 'x', '', '', null, null, '{}'::text[], $3::date)`, [ev.rows[0]!.e.id, date, today]),
+      );
+    expect((await fails(upd(day(1), day(2)))).message).toBe('future_date');
+    await upd(day(1), day(1));
+    const imp = (today: string, date: string) =>
+      as(c, w.alice, () =>
+        c.query(`select public.import_events($1::uuid, $2::jsonb, $3::date)`, [
+          w.project,
+          JSON.stringify([{ event_date: date, what: '匯入', result: '', motivation: '', category: '', tags: [] }]),
+          today,
+        ]),
+      );
+    const f = await fails(imp(day(-1), day(0)));
+    expect(f.message).toBe('import_invalid');
+    expect(f.detail ?? '').toContain('future_date');
+    await imp(day(1), day(1));
   });
 });
 
@@ -528,7 +631,7 @@ describe('6. 匯入：全成功或全不變', () => {
     );
     expect(audit.rows).toEqual([{ action: 'event.import', detail: { created: 2, skipped_duplicates: 0 } }]);
     // 'T1' 與 't1' 是同一個 tag
-    const tags = await c.query(`select 1 from public.tags where user_id = $1`, [w.alice]);
+    const tags = await c.query(`select 1 from public.tags where project_id = $1`, [w.project]);
     expect(tags.rowCount).toBe(2);
   });
 
@@ -587,13 +690,18 @@ describe('資料庫整體設定', () => {
     expect(fns.rows).toEqual([]);
   });
 
-  it('authenticated 對 public 沒有直接寫入 events、event_tags、event_revisions、audit_log、profiles 的資料表層級權限', async () => {
+  it('authenticated 對 events、event_tags、event_revisions、audit_log、profiles、tags 沒有直接寫入的資料表層級權限，tags 連欄位層級也沒有', async () => {
     const r = await c.query<{ t: string }>(
       `select cl.relname as t from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
-       where n.nspname = 'public' and cl.relname in ('events', 'event_tags', 'event_revisions', 'audit_log', 'profiles', 'projects', 'project_members')
+       where n.nspname = 'public' and cl.relname in ('events', 'event_tags', 'event_revisions', 'audit_log', 'profiles', 'projects', 'project_members', 'tags')
          and (has_table_privilege('authenticated', cl.oid, 'insert') or has_table_privilege('authenticated', cl.oid, 'delete')
               or has_table_privilege('authenticated', cl.oid, 'truncate'))`,
     );
     expect(r.rows).toEqual([]);
+  });
+
+  it('tags 沒有任何欄位層級的新增或修改權限', async () => {
+    const r = await c.query<{ ok: boolean }>(`select has_any_column_privilege('authenticated', 'public.tags', 'insert, update') as ok`);
+    expect(r.rows[0]!.ok).toBe(false);
   });
 });
