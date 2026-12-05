@@ -9,6 +9,8 @@ import { Icon, type IconName } from './components/Icon';
 import { Overview } from './components/Overview';
 import { RecordsView } from './components/RecordsView';
 import { Sidebar } from './components/Sidebar';
+import { SettingsDialog } from './components/SettingsDialog';
+import { TagManager } from './components/TagManager';
 import { EmptyState, ErrorState, Skeleton } from './components/StateViews';
 import { Timeline } from './components/Timeline';
 import { AUTO_REFRESH_AFTER_MS } from './config';
@@ -33,7 +35,7 @@ const VIEW_TITLES: Record<ViewId, string> = { overview: '總覽', mine: '我的�
 
 const PROJECT_KEY = 'project_board_current_project';
 
-const VIEW_ICONS: Record<ViewId, IconName> = { overview: 'overview', mine: 'user', timeline: 'timeline', records: 'records' };
+const VIEW_ICONS: Record<ViewId, IconName> = { overview: 'overview', mine: 'tasks', timeline: 'timeline', records: 'records' };
 
 /** onDevSignOut：僅開發用的登出（正式建置傳 null）。 */
 export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
@@ -42,6 +44,8 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
   const [panel, setPanel] = useState<PanelState | null>(null);
   // 篩選區塊平時收起；切換選單時也收起。
   const [filterOpen, setFilterOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   // 目前檢視的 project：只是畫面偏好，不是權限；能不能看由資料層依成員資格決定。
   const [projectId, setProjectId] = useState<string | null>(() => window.localStorage.getItem(PROJECT_KEY));
   const { view, filters } = state;
@@ -114,6 +118,12 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
     data && lookups && data.project
       ? { ...lookups, me: data.me, project: data.project, categories: data.categories, tags: data.tags, events: data.events, today }
       : null;
+
+  const tagUsage = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const event of data?.events ?? []) for (const id of event.tag_ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [data]);
 
   const clearFilters = () => updateState({ view, filters: { ...defaultFilters(today) } }, false);
   const openPanel = (next: PanelState | null) => setPanel(next);
@@ -206,6 +216,7 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
         projects={data?.projects ?? []}
         project={data?.project ?? null}
         onSelectProject={switchProject}
+        onOpenSettings={() => setSettingsOpen(true)}
         onNavigate={(next) => {
           setFilterOpen(false);
           updateState({ view: next, filters }, true);
@@ -245,6 +256,27 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
         <div className="page" aria-busy={load.status === 'loading'}>
           {renderBody()}
         </div>
+        {settingsOpen && data && (
+          <SettingsDialog
+            user={data.me}
+            hasProject={data.project !== null}
+            onOpenTags={() => {
+              setSettingsOpen(false);
+              setTagsOpen(true);
+            }}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+        {tagsOpen && panelContext && (
+          <TagManager
+            projectId={panelContext.project.id}
+            projectName={panelContext.project.name}
+            tags={panelContext.tags}
+            usage={tagUsage}
+            onChanged={load.reload}
+            onClose={() => setTagsOpen(false)}
+          />
+        )}
         {panel && panelContext && (
           <EventPanel
             panel={panel}

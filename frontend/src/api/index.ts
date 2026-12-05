@@ -23,7 +23,14 @@ export interface Api {
   /** 指定 project 已核准的成員（可顯示在時間軸上），只有 id 與 display_name。不是成員時丟出 forbidden。 */
   listUsers(projectId: string): Promise<Member[]>;
   listCategories(): Promise<Category[]>;
-  listTags(): Promise<Tag[]>;
+  /** 指定 project 的共用 tag。不是成員時看不到任何 tag。 */
+  listTags(projectId: string): Promise<Tag[]>;
+  /** 新增 tag；同名（不分大小寫）已存在時回傳既有的。任何 project 成員都可以。 */
+  createTag(projectId: string, name: string): Promise<Tag>;
+  /** 改名。名稱與別的 tag 重複時丟出 validation。事件不產生新版本。 */
+  renameTag(id: string, name: string): Promise<Tag>;
+  /** 刪除並從 project 內所有事件移除；不算事件的修改紀錄。 */
+  deleteTag(id: string): Promise<{ removed_from_events: number }>;
   listEvents(query: EventQuery): Promise<EventRecord[]>;
   /** 在指定 project 新增事件；不是該 project 成員時丟出 forbidden。 */
   createEvent(projectId: string, input: EventInput): Promise<EventRecord>;
@@ -52,7 +59,10 @@ export const api: Api = {
   listMyProjects: () => impl().listMyProjects(),
   listUsers: (projectId) => impl().listUsers(projectId),
   listCategories: () => impl().listCategories(),
-  listTags: () => impl().listTags(),
+  listTags: (projectId) => impl().listTags(projectId),
+  createTag: (projectId, name) => impl().createTag(projectId, name),
+  renameTag: (id, name) => impl().renameTag(id, name),
+  deleteTag: (id) => impl().deleteTag(id),
   listEvents: (query) => impl().listEvents(query),
   createEvent: (projectId, input) => impl().createEvent(projectId, input),
   updateEvent: (id, expectedRevision, input) => impl().updateEvent(id, expectedRevision, input),

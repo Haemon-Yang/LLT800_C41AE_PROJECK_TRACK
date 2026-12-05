@@ -61,28 +61,28 @@ isOneToOne: false
                   ]
                 },"event_tags": {
                   Row: {
-                    "event_id": string,"tag_id": string,"user_id": string
+                    "event_id": string,"project_id": string,"tag_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "event_id": string,"tag_id": string,"user_id": string
+                    "event_id": string,"project_id": string,"tag_id": string
                   }
                   Update: {
-                    "event_id"?: string,"tag_id"?: string,"user_id"?: string
+                    "event_id"?: string,"project_id"?: string,"tag_id"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "event_tags_event_fk"
-      columns: ["event_id","user_id"]
+      columns: ["event_id","project_id"]
 isOneToOne: false
       referencedRelation: "events"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","project_id"]
     },{
       foreignKeyName: "event_tags_tag_fk"
-      columns: ["tag_id","user_id"]
+      columns: ["tag_id","project_id"]
 isOneToOne: false
       referencedRelation: "tags"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","project_id"]
     }
                   ]
                 },"events": {
@@ -179,19 +179,25 @@ isOneToOne: false
                   ]
                 },"tags": {
                   Row: {
-                    "created_at": string,"id": string,"name": string,"user_id": string
+                    "created_at": string,"created_by": string,"id": string,"name": string,"project_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"name": string,"user_id"?: string
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"name": string,"project_id": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string,"user_id"?: string
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"name"?: string,"project_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "tags_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "tags_user_id_fkey"
-      columns: ["user_id"]
+      columns: ["created_by"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -219,24 +225,33 @@ isOneToOne: false
 { Args: { "p_role": string,"p_user_id": string }; Returns: undefined
                            },
 "create_event":
-{ Args: { "p_category_custom": string,"p_category_id": string,"p_event_date": string,"p_motivation": string,"p_project_id": string,"p_result": string,"p_tag_names": (string)[],"p_what": string }; Returns: Json
+{ Args: { "p_category_custom": string,"p_category_id": string,"p_event_date": string,"p_motivation": string,"p_project_id": string,"p_result": string,"p_tag_names": (string)[],"p_today"?: string,"p_what": string }; Returns: Json
+                           },
+"create_tag":
+{ Args: { "p_name": string,"p_project_id": string }; Returns: Json
                            },
 "delete_event":
 { Args: { "p_event_id": string,"p_expected_revision": number }; Returns: Json
                            },
+"delete_tag":
+{ Args: { "p_tag_id": string }; Returns: Json
+                           },
 "import_events":
-{ Args: { "p_project_id": string,"p_rows": Json }; Returns: Json
+{ Args: { "p_project_id": string,"p_rows": Json,"p_today"?: string }; Returns: Json
                            },
 "list_project_members":
 { Args: { "p_project_id": string }; Returns: {
               "display_name": string,"id": string
             }[]
                            },
+"rename_tag":
+{ Args: { "p_name": string,"p_tag_id": string }; Returns: Json
+                           },
 "restore_event":
 { Args: { "p_event_id": string,"p_expected_revision": number }; Returns: Json
                            },
 "update_event":
-{ Args: { "p_category_custom": string,"p_category_id": string,"p_event_date": string,"p_event_id": string,"p_expected_revision": number,"p_motivation": string,"p_result": string,"p_tag_names": (string)[],"p_what": string }; Returns: Json
+{ Args: { "p_category_custom": string,"p_category_id": string,"p_event_date": string,"p_event_id": string,"p_expected_revision": number,"p_motivation": string,"p_result": string,"p_tag_names": (string)[],"p_today"?: string,"p_what": string }; Returns: Json
                            }
           }
           Enums: {

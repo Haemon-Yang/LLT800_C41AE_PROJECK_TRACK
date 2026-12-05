@@ -19,9 +19,9 @@ const categories: Category[] = [
   { id: 'c2', name: '會議', color: '#3b6fd4', sort_order: 2, is_active: true },
 ];
 const tags: Tag[] = [
-  { id: 't1', user_id: 'a', name: 'Frontend' },
-  { id: 't2', user_id: 'b', name: 'frontend' },
-  { id: 't3', user_id: 'b', name: '報告' },
+  { id: 't1', project_id: 'p', name: 'Frontend' },
+  { id: 't2', project_id: 'p', name: 'frontend' },
+  { id: 't3', project_id: 'p', name: '報告' },
 ];
 const lookups = {
   categoriesById: new Map(categories.map((c) => [c.id, c])),

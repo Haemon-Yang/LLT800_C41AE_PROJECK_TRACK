@@ -32,9 +32,10 @@ export interface Category {
   is_active: boolean;
 }
 
+/** project 內共用的 tag：同一 project 的成員用同一組。 */
 export interface Tag {
   id: string;
-  user_id: string;
+  project_id: string;
   name: string;
 }
 

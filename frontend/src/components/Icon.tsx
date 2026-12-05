@@ -4,6 +4,8 @@ export type IconName =
   | 'overview'
   | 'timeline'
   | 'records'
+  | 'settings'
+  | 'tasks'
   | 'collapse'
   | 'expand'
   | 'plus'
@@ -41,6 +43,13 @@ const SHAPES: Record<IconName, React.ReactNode> = {
     <>
       <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <path d="M3 10h18M9 10v10" />
+    </>
+  ),
+  tasks: <path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 4.5M3.5 12l1.5 1.5 2.5-3M3.5 18l1.5 1.5 2.5-3" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
     </>
   ),
   collapse: <path d="M15 6l-6 6 6 6" />,

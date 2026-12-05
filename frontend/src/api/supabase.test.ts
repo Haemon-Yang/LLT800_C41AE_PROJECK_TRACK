@@ -23,6 +23,10 @@ describe('toApiError：資料庫錯誤碼對應', () => {
     expect(error.message).toBe('「做了什麼」為必填');
   });
 
+  it('使用者電腦的日期與伺服器差太多有專屬說明', () => {
+    expect(toApiError({ code: 'PB422', message: 'invalid_today' }).message).toBe('這台電腦的日期與伺服器相差太多，請檢查日期與時間設定');
+  });
+
   it('不認得的欄位鍵用通用說明', () => {
     expect(toApiError({ code: 'PB422', message: 'something_new' }).message).toBe('資料不合法');
   });

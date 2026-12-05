@@ -381,7 +381,6 @@ function EventForm({ ctx, event, onCancel, onSaved, onConflictReload }: EventFor
   const [formError, setFormError] = useState<ActionError | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const ownTags = ctx.tags.filter((t) => t.user_id === ctx.me.id);
   const selectedTags = parseTagsText(draft.tags_text).map((name) => name.toLowerCase());
 
   function set<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
@@ -484,9 +483,9 @@ function EventForm({ ctx, event, onCancel, onSaved, onConflictReload }: EventFor
           onChange={(e) => set('tags_text', e.target.value)}
           aria-invalid={errors.tag_names !== undefined}
         />
-        {ownTags.length > 0 && (
-          <div className="chip-row" role="group" aria-label="我的 tag">
-            {ownTags.map((tag) => (
+        {ctx.tags.length > 0 && (
+          <div className="chip-row" role="group" aria-label="project 的 tag">
+            {ctx.tags.map((tag) => (
               <button
                 key={tag.id}
                 type="button"

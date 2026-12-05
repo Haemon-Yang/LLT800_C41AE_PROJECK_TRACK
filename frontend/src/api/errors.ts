@@ -19,6 +19,7 @@ export class ApiError extends Error {
 export const VALIDATION_MESSAGES: Readonly<Record<string, string>> = {
   invalid_date: '日期格式錯誤',
   future_date: '日期不可晚於今天',
+  invalid_today: '這台電腦的日期與伺服器相差太多，請檢查日期與時間設定',
   what_required: '「做了什麼」為必填',
   what_too_long: '「做了什麼」太長',
   result_too_long: '「成果」太長',

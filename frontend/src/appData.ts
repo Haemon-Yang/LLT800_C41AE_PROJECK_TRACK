@@ -38,16 +38,12 @@ export async function loadAppData(
   to: DateString,
   includeOwnDeleted: boolean,
 ): Promise<AppData> {
-  const [me, projects, categories, tags] = await Promise.all([
-    api.getCurrentUser(),
-    api.listMyProjects(),
-    api.listCategories(),
-    api.listTags(),
-  ]);
+  const [me, projects, categories] = await Promise.all([api.getCurrentUser(), api.listMyProjects(), api.listCategories()]);
   const project = projects.find((p) => p.id === requestedProjectId) ?? projects[0] ?? null;
-  if (!project) return { me, requestedProjectId, projects, project, users: [], categories, tags, events: [] };
-  const [users, events] = await Promise.all([
+  if (!project) return { me, requestedProjectId, projects, project, users: [], categories, tags: [], events: [] };
+  const [users, tags, events] = await Promise.all([
     api.listUsers(project.id),
+    api.listTags(project.id),
     api.listEvents({ project_id: project.id, from, to, include_own_deleted: includeOwnDeleted }),
   ]);
   return { me, requestedProjectId, projects, project, users, categories, tags, events };

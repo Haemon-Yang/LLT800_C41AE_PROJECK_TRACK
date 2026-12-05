@@ -8,6 +8,7 @@
 import type { Api } from '.';
 import { ApiError, validationMessage } from './errors';
 import type { Client } from './client';
+import { todayLocal } from '../lib/dates';
 import type { Database, Json } from './database.types';
 import type {
   Category,
@@ -110,6 +111,13 @@ function toEventRecord(json: Json): EventRecord {
   return json as unknown as EventRecord;
 }
 
+function toTag(json: Json): Tag {
+  if (!isRecord(json) || typeof json.id !== 'string' || typeof json.project_id !== 'string' || typeof json.name !== 'string') {
+    throw new ApiError('unexpected', 'bad tag shape');
+  }
+  return { id: json.id, project_id: json.project_id, name: json.name };
+}
+
 function toImportResult(json: Json): ImportResult {
   if (!isRecord(json) || typeof json.created !== 'number' || typeof json.skipped_duplicates !== 'number') {
     throw new ApiError('unexpected', 'bad import result shape');
@@ -171,10 +179,24 @@ export function createSupabaseApi(client: Client): Api {
         return rows as Category[];
       }),
 
-    listTags: () =>
+    listTags: (projectId) =>
       guard(async () => {
-        const rows = unwrap(await client.from('tags').select('id, user_id, name').order('name'));
+        const rows = unwrap(await client.from('tags').select('id, project_id, name').eq('project_id', projectId).order('name'));
         return rows as Tag[];
+      }),
+
+    createTag: (projectId, name) =>
+      guard(async () => toTag(unwrap(await client.rpc('create_tag', { p_project_id: projectId, p_name: name })))),
+
+    renameTag: (id, name) =>
+      guard(async () => toTag(unwrap(await client.rpc('rename_tag', { p_tag_id: id, p_name: name })))),
+
+    deleteTag: (id) =>
+      guard(async () => {
+        const json = unwrap(await client.rpc('delete_tag', { p_tag_id: id }));
+        const removed = isRecord(json) ? json.removed_from_events : undefined;
+        if (typeof removed !== 'number') throw new ApiError('unexpected', 'bad delete_tag result');
+        return { removed_from_events: removed };
       }),
 
     listEvents: (query: EventQuery) =>
@@ -213,6 +235,7 @@ export function createSupabaseApi(client: Client): Api {
               p_category_id: nullable(input.category_id),
               p_category_custom: nullable(input.category_custom),
               p_tag_names: input.tag_names,
+              p_today: todayLocal(),
             }),
           ),
         ),
@@ -232,6 +255,7 @@ export function createSupabaseApi(client: Client): Api {
               p_category_id: nullable(input.category_id),
               p_category_custom: nullable(input.category_custom),
               p_tag_names: input.tag_names,
+              p_today: todayLocal(),
             }),
           ),
         ),
@@ -268,7 +292,7 @@ export function createSupabaseApi(client: Client): Api {
 
     importEvents: (projectId, rows: readonly ImportRow[]) =>
       guard(async () =>
-        toImportResult(unwrap(await client.rpc('import_events', { p_project_id: projectId, p_rows: rows as unknown as Json }))),
+        toImportResult(unwrap(await client.rpc('import_events', { p_project_id: projectId, p_rows: rows as unknown as Json, p_today: todayLocal() }))),
       ),
   };
 }
