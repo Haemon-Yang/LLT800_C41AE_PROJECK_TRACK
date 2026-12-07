@@ -11,7 +11,11 @@ import type { Client } from './client';
 import { todayLocal } from '../lib/dates';
 import type { Database, Json } from './database.types';
 import type {
+  AdminAccount,
+  AuditEntry,
   Category,
+  CategoryInput,
+  Role,
   EventInput,
   EventQuery,
   EventRecord,
@@ -138,6 +142,99 @@ export function createSupabaseApi(client: Client): Api {
   }
 
   return {
+    getAccountStatus: () =>
+      guard(async () => {
+        const id = await currentUserId();
+        const { data, error } = await client.from('profiles').select('status').eq('id', id).maybeSingle();
+        if (error) throw toApiError(error);
+        // 不認得的值一律當作無法使用（寧可擋掉）。
+        return data?.status === 'approved' || data?.status === 'pending' ? data.status : 'disabled';
+      }),
+
+    adminListAccounts: () =>
+      guard(async () => {
+        const rows = unwrap(await client.from('profiles').select('id, display_name, email, role, status, created_at'));
+        return rows as AdminAccount[];
+      }),
+
+    adminSetAccountStatus: (userId, status) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_set_account_status', { p_user_id: userId, p_status: status });
+        if (error) throw toApiError(error);
+      }),
+
+    adminSetRole: (userId, role: Role) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_set_role', { p_user_id: userId, p_role: role });
+        if (error) throw toApiError(error);
+      }),
+
+    adminListProjects: () =>
+      guard(async () => {
+        const rows = unwrap(await client.from('projects').select('id, name').order('name'));
+        return rows.map((p): Project => ({ id: p.id, name: p.name }));
+      }),
+
+    adminCreateProject: (name) =>
+      guard(async () => {
+        const { data, error } = await client.rpc('admin_create_project', { p_name: name.trim() });
+        if (error) throw toApiError(error);
+        return data;
+      }),
+
+    adminListProjectMembers: (projectId) =>
+      guard(async () => {
+        const rows = unwrap(await client.from('project_members').select('user_id').eq('project_id', projectId));
+        return rows.map((r) => r.user_id);
+      }),
+
+    adminAddProjectMember: (projectId, userId) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_add_project_member', { p_project_id: projectId, p_user_id: userId });
+        if (error) throw toApiError(error);
+      }),
+
+    adminRemoveProjectMember: (projectId, userId) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_remove_project_member', { p_project_id: projectId, p_user_id: userId });
+        if (error) throw toApiError(error);
+      }),
+
+    adminCreateCategory: (input: CategoryInput) =>
+      guard(async () => {
+        const { error } = await client.from('categories').insert({ ...input, name: input.name.trim() });
+        if (error) throw toApiError(error);
+      }),
+
+    adminUpdateCategory: (id, input) =>
+      guard(async () => {
+        const patch = input.name === undefined ? input : { ...input, name: input.name.trim() };
+        const { data, error } = await client.from('categories').update(patch).eq('id', id).select('id');
+        if (error) throw toApiError(error);
+        if (data.length === 0) throw new ApiError('forbidden', 'no row updated');
+      }),
+
+    adminListAudit: (limit) =>
+      guard(async () => {
+        const rows = unwrap(
+          await client
+            .from('audit_log')
+            .select('id, occurred_at, actor_id, action, target_type, target_id, detail')
+            .order('id', { ascending: false })
+            .limit(limit),
+        );
+        return rows as AuditEntry[];
+      }),
+
+    updateDisplayName: (name) =>
+      guard(async () => {
+        const id = await currentUserId();
+        // 沒有符合的列（例如帳號已被停用）時 data 是空陣列，視為無權限，不假裝成功。
+        const { data, error } = await client.from('profiles').update({ display_name: name.trim() }).eq('id', id).select('id');
+        if (error) throw toApiError(error);
+        if (data.length === 0) throw new ApiError('forbidden', 'no row updated');
+      }),
+
     getCurrentUser: () =>
       guard(async () => {
         const id = await currentUserId();

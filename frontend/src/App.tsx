@@ -11,6 +11,7 @@ import { RecordsView } from './components/RecordsView';
 import { Sidebar } from './components/Sidebar';
 import { SettingsDialog } from './components/SettingsDialog';
 import { TagManager } from './components/TagManager';
+import { AdminDialog } from './components/admin/AdminDialog';
 import { EmptyState, ErrorState, Skeleton } from './components/StateViews';
 import { Timeline } from './components/Timeline';
 import { AUTO_REFRESH_AFTER_MS } from './config';
@@ -37,8 +38,7 @@ const PROJECT_KEY = 'project_board_current_project';
 
 const VIEW_ICONS: Record<ViewId, IconName> = { overview: 'overview', mine: 'tasks', timeline: 'timeline', records: 'records' };
 
-/** onDevSignOut：僅開發用的登出（正式建置傳 null）。 */
-export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
+export function App({ onSignOut }: { onSignOut: () => void }) {
   const today = todayLocal();
   const [state, setState] = useState<UrlState>(() => parseUrlState(window.location.search, today));
   const [panel, setPanel] = useState<PanelState | null>(null);
@@ -46,6 +46,7 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   // 目前檢視的 project：只是畫面偏好，不是權限；能不能看由資料層依成員資格決定。
   const [projectId, setProjectId] = useState<string | null>(() => window.localStorage.getItem(PROJECT_KEY));
   const { view, filters } = state;
@@ -217,6 +218,8 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
         project={data?.project ?? null}
         onSelectProject={switchProject}
         onOpenSettings={() => setSettingsOpen(true)}
+        onSignOut={onSignOut}
+        onNameChanged={load.reload}
         onNavigate={(next) => {
           setFilterOpen(false);
           updateState({ view: next, filters }, true);
@@ -260,6 +263,10 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
           <SettingsDialog
             user={data.me}
             hasProject={data.project !== null}
+            onOpenAdmin={() => {
+              setSettingsOpen(false);
+              setAdminOpen(true);
+            }}
             onOpenTags={() => {
               setSettingsOpen(false);
               setTagsOpen(true);
@@ -267,6 +274,7 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
             onClose={() => setSettingsOpen(false)}
           />
         )}
+        {adminOpen && data && data.me.role === 'admin' && <AdminDialog meId={data.me.id} onClose={() => setAdminOpen(false)} />}
         {tagsOpen && panelContext && (
           <TagManager
             projectId={panelContext.project.id}
@@ -287,9 +295,9 @@ export function App({ onDevSignOut }: { onDevSignOut: (() => void) | null }) {
           />
         )}
       </main>
-      {DevToolbar && onDevSignOut && (
+      {DevToolbar && (
         <Suspense fallback={null}>
-          <DevToolbar userName={data?.me.display_name ?? null} onSignOut={onDevSignOut} />
+          <DevToolbar userName={data?.me.display_name ?? null} onSignOut={onSignOut} />
         </Suspense>
       )}
     </div>

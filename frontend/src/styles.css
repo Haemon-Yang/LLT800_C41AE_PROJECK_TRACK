@@ -655,3 +655,51 @@ select:focus-visible,
 .settings-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .settings-list p { margin: 4px 0 0; }
 .settings-list .button { flex: none; white-space: nowrap; }
+
+/* 登入、註冊、帳號狀態提示頁 */
+.auth-page { display: grid; place-items: center; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+.auth-card {
+  width: min(400px, 100%);
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(31, 38, 51, 0.08);
+}
+.auth-card h1 { margin-bottom: 4px; }
+.auth-card label { display: block; margin-bottom: 4px; font-weight: 600; }
+.auth-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.auth-input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* 帳號管理 */
+.dialog-admin { width: min(960px, 96vw); }
+.tab-list { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 12px 0; flex-wrap: wrap; }
+.tab { padding: 8px 14px; font: inherit; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; color: var(--ink-soft); }
+.tab[aria-selected='true'] { color: var(--ink); font-weight: 700; border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.tab-panel { min-height: 240px; max-height: 60vh; overflow: auto; }
+.admin-table { width: 100%; border-collapse: collapse; }
+.admin-table th, .admin-table td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.admin-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.status-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; background: var(--surface-muted); }
+.status-pending { background: #fdf0d8; }
+.status-approved { background: #e1f1e4; }
+.status-disabled { background: #eceae6; color: var(--ink-soft); }
+.audit-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.audit-list li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.audit-list time { flex: none; color: var(--ink-soft); font-size: 13px; min-width: 150px; }
+.color-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 1px solid rgba(0, 0, 0, 0.2); }
+.narrow-number { width: 70px; }
+.field-inline { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink-soft); flex: none; }
+.field-inline.field-grow { flex: 1; min-width: 0; }
+.tag-add .field-inline input, .tag-edit .field-inline input { flex: none; }
+.tag-add .field-grow input, .tag-edit .field-grow input { width: 100%; box-sizing: border-box; }
+.tag-add .field-inline input[type='color'], .tag-edit .field-inline input[type='color'] { width: 56px; padding: 0; }
+.tag-add, .tag-edit { align-items: flex-end; }

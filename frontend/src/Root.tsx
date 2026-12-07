@@ -1,13 +1,17 @@
-// 登入狀態的入口：有 session 就顯示 App，沒有就顯示登入。
-// 正式的登入、註冊、驗證、忘記密碼畫面在階段 3。階段 2 只有「僅開發用」的臨時登入，正式建置不含。
+// 登入狀態的入口：沒有 session 顯示登入／註冊；有 session 先確認帳號狀態，
+// 已核准才進主畫面，待核准與已停用各顯示專屬提示頁。
+// 開發用工具（src/dev/）只在 npm run dev 載入，正式建置不含。
 
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { api } from './api';
+import { userMessage } from './api/errors';
 import { App } from './App';
 import type { Client } from './api/client';
-
-// import.meta.env.DEV 在正式建置會被替換成 false，這一行與 src/dev/ 整段不會進入產出檔。
-const DevLogin = import.meta.env.DEV ? lazy(() => import('./dev/DevLogin')) : null;
+import { AccountStatusPage } from './components/AccountStatusPage';
+import { AuthPage } from './components/AuthPage';
+import { ErrorState, Skeleton } from './components/StateViews';
+import { useAsync } from './hooks/useAsync';
 
 export function Root({ client }: { client: Client }) {
   // undefined：還在確認；null：沒有登入。
@@ -32,21 +36,42 @@ export function Root({ client }: { client: Client }) {
       </main>
     );
   }
-  if (session === null) {
-    if (DevLogin) {
-      return (
-        <Suspense fallback={null}>
-          <DevLogin client={client} />
-        </Suspense>
-      );
-    }
+  if (session === null) return <AuthPage client={client} />;
+  // 換使用者時整個閘門重新建立，避免上一個人的畫面狀態殘留。
+  return <AccountGate key={session.user.id} client={client} />;
+}
+
+function AccountGate({ client }: { client: Client }) {
+  const status = useAsync(() => api.getAccountStatus(), []);
+  const signOut = () => void client.auth.signOut();
+
+  if (status.status === 'loading' && status.data === null) {
     return (
       <main>
-        <h1>尚未登入</h1>
-        <p>登入功能尚未開放。</p>
+        <Skeleton />
       </main>
     );
   }
-  // 換使用者時整個 App 重新建立，避免上一個人的畫面狀態殘留。
-  return <App key={session.user.id} onDevSignOut={import.meta.env.DEV ? () => void client.auth.signOut() : null} />;
+  if (status.status === 'error' || status.data === null) {
+    return (
+      <main>
+        <ErrorState message={userMessage(status.error)} onRetry={status.reload} />
+        <p>
+          <button type="button" className="button" onClick={signOut}>
+            登出
+          </button>
+        </p>
+      </main>
+    );
+  }
+  if (status.data === 'approved') {
+    return <App onSignOut={signOut} />;
+  }
+  return (
+    <AccountStatusPage
+      kind={status.data}
+      onRecheck={async () => status.reload()}
+      onSignOut={signOut}
+    />
+  );
 }

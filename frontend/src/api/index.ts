@@ -2,6 +2,11 @@
 // 實作是 ./supabase.ts（階段 2 起）；啟動時由 main.tsx 呼叫 setApi 注入。
 
 import type {
+  AccountStatus,
+  AdminAccount,
+  AuditEntry,
+  CategoryInput,
+  Role,
   Category,
   EventInput,
   EventQuery,
@@ -16,8 +21,15 @@ import type {
 } from '../types';
 
 export interface Api {
+  /**
+   * 目前登入者的帳號狀態，用來決定顯示主畫面還是「待核准」「已停用」提示頁。
+   * 已停用的人讀不到自己的 profile（資料庫回空），一律當作 disabled。
+   */
+  getAccountStatus(): Promise<AccountStatus>;
   /** 目前登入者。未核准或已停用時丟出 forbidden。 */
   getCurrentUser(): Promise<Profile>;
+  /** 修改自己的顯示名稱（資料庫只開放本人改這個欄位）。 */
+  updateDisplayName(name: string): Promise<void>;
   /** 目前登入者所屬的 project（只有成員看得到）。 */
   listMyProjects(): Promise<Project[]>;
   /** 指定 project 已核准的成員（可顯示在時間軸上），只有 id 與 display_name。不是成員時丟出 forbidden。 */
@@ -41,6 +53,23 @@ export interface Api {
   listRevisions(eventId: string): Promise<EventRevision[]>;
   /** 全部成功或全部不變（資料庫函式在單一交易內完成）。只建立匯入者本人的事件。 */
   importEvents(projectId: string, rows: readonly ImportRow[]): Promise<ImportResult>;
+
+  // ---- 管理者專用：只管帳號、project、類別。沒有任何修改別人事件的方法。權限由資料庫強制。 ----
+  /** 全部帳號（含 email）。 */
+  adminListAccounts(): Promise<AdminAccount[]>;
+  /** 核准、啟用（approved）或停用（disabled）。對自己、或停用最後一位管理者時資料庫會拒絕。 */
+  adminSetAccountStatus(userId: string, status: 'approved' | 'disabled'): Promise<void>;
+  adminSetRole(userId: string, role: Role): Promise<void>;
+  /** 全部 project（不只自己所屬的）。 */
+  adminListProjects(): Promise<Project[]>;
+  adminCreateProject(name: string): Promise<string>;
+  adminListProjectMembers(projectId: string): Promise<string[]>;
+  adminAddProjectMember(projectId: string, userId: string): Promise<void>;
+  adminRemoveProjectMember(projectId: string, userId: string): Promise<void>;
+  adminCreateCategory(input: CategoryInput): Promise<void>;
+  adminUpdateCategory(id: string, input: Partial<CategoryInput>): Promise<void>;
+  /** 最近的稽核紀錄，新的在前。 */
+  adminListAudit(limit: number): Promise<AuditEntry[]>;
 }
 
 let current: Api | null = null;
@@ -55,6 +84,8 @@ function impl(): Api {
 }
 
 export const api: Api = {
+  getAccountStatus: () => impl().getAccountStatus(),
+  updateDisplayName: (name) => impl().updateDisplayName(name),
   getCurrentUser: () => impl().getCurrentUser(),
   listMyProjects: () => impl().listMyProjects(),
   listUsers: (projectId) => impl().listUsers(projectId),
@@ -70,4 +101,15 @@ export const api: Api = {
   restoreEvent: (id, expectedRevision) => impl().restoreEvent(id, expectedRevision),
   listRevisions: (eventId) => impl().listRevisions(eventId),
   importEvents: (projectId, rows) => impl().importEvents(projectId, rows),
+  adminListAccounts: () => impl().adminListAccounts(),
+  adminSetAccountStatus: (userId, status) => impl().adminSetAccountStatus(userId, status),
+  adminSetRole: (userId, role) => impl().adminSetRole(userId, role),
+  adminListProjects: () => impl().adminListProjects(),
+  adminCreateProject: (name) => impl().adminCreateProject(name),
+  adminListProjectMembers: (projectId) => impl().adminListProjectMembers(projectId),
+  adminAddProjectMember: (projectId, userId) => impl().adminAddProjectMember(projectId, userId),
+  adminRemoveProjectMember: (projectId, userId) => impl().adminRemoveProjectMember(projectId, userId),
+  adminCreateCategory: (input) => impl().adminCreateCategory(input),
+  adminUpdateCategory: (id, input) => impl().adminUpdateCategory(id, input),
+  adminListAudit: (limit) => impl().adminListAudit(limit),
 };

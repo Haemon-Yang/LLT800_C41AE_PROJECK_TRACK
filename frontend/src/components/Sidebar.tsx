@@ -20,13 +20,15 @@ interface SidebarProps {
   onSelectProject: (projectId: string) => void;
   onNavigate: (view: ViewId) => void;
   onOpenSettings: () => void;
+  onSignOut: () => void;
+  onNameChanged: () => void;
 }
 
 /**
  * 平時只露出 icon（占 64px）；游標移入或鍵盤聚焦時向右展開並蓋在內容上，移出自動收合。
  * 展開不會推動內容，所以不需要「收合選單」按鈕。
  */
-export function Sidebar({ current, user, projects, project, onSelectProject, onNavigate, onOpenSettings }: SidebarProps) {
+export function Sidebar({ current, user, projects, project, onSelectProject, onNavigate, onOpenSettings, onSignOut, onNameChanged }: SidebarProps) {
   const [showUser, setShowUser] = useState(false);
 
   return (
@@ -66,7 +68,7 @@ export function Sidebar({ current, user, projects, project, onSelectProject, onN
           <span className="sidebar-label">{user?.display_name ?? '使用者'}</span>
         </button>
       </div>
-      {showUser && user && <UserDialog user={user} projects={projects} onClose={() => setShowUser(false)} />}
+      {showUser && user && <UserDialog user={user} projects={projects} onClose={() => setShowUser(false)} onSignOut={onSignOut} onNameChanged={onNameChanged} />}
     </aside>
   );
 }

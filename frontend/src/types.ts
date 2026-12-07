@@ -123,3 +123,32 @@ export interface RowError {
 /** 時間軸需要的最少欄位。 */
 export type TimelineEvent = Pick<EventRecord, 'id' | 'user_id' | 'event_date' | 'what'>;
 export type TimelineUser = Member;
+
+/** 管理者才讀得到的帳號資料，含 email。只在管理者的帳號管理畫面使用。 */
+export interface AdminAccount {
+  id: string;
+  display_name: string;
+  email: string;
+  role: Role;
+  status: AccountStatus;
+  created_at: string;
+}
+
+/** 稽核紀錄（只有管理者讀得到）。detail 不含事件內文與 email。 */
+export interface AuditEntry {
+  id: number;
+  occurred_at: string;
+  actor_id: string | null;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  detail: unknown;
+}
+
+/** 新增或修改固定類別。 */
+export interface CategoryInput {
+  name: string;
+  color: string;
+  sort_order: number;
+  is_active: boolean;
+}
