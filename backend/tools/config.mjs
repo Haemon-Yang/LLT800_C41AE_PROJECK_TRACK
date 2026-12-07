@@ -12,10 +12,20 @@ const RULES = {
   future_days_allowed: { min: 0, max: 7 },
 };
 
+// 清單型設定：JSON 用字串陣列，寫入資料庫時以逗號連接。
+const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const LIST_RULES = ['signup_email_domains'];
+
 export function validate(settings) {
   const problems = [];
   for (const key of Object.keys(settings)) {
-    if (!(key in RULES)) problems.push(`不認得的設定：${key}`);
+    if (!(key in RULES) && !LIST_RULES.includes(key)) problems.push(`不認得的設定：${key}`);
+  }
+  for (const key of LIST_RULES) {
+    const value = settings[key];
+    if (!Array.isArray(value) || value.length === 0 || value.length > 20 || !value.every((d) => typeof d === 'string' && DOMAIN.test(d))) {
+      problems.push(`${key} 必須是 1 到 20 個小寫網域（例如 example.com）的陣列`);
+    }
   }
   for (const [key, { min, max }] of Object.entries(RULES)) {
     const value = settings[key];
@@ -47,7 +57,7 @@ async function main() {
       await client.query(
         `insert into private.app_settings (key, value) values ($1, $2)
          on conflict (key) do update set value = excluded.value`,
-        [key, String(value)],
+        [key, Array.isArray(value) ? value.join(',') : String(value)],
       );
     }
     await client.query('commit');
