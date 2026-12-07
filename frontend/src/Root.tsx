@@ -43,7 +43,7 @@ export function Root({ client }: { client: Client }) {
 
 function AccountGate({ client }: { client: Client }) {
   const status = useAsync(() => api.getAccountStatus(), []);
-  const signOut = () => void client.auth.signOut();
+  const signOut = () => void client.auth.signOut({ scope: 'local' });
 
   if (status.status === 'loading' && status.data === null) {
     return (
