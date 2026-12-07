@@ -1,5 +1,5 @@
 ---
-name: project-board-dev
+name: engineer_dev_skill
 description: Project Board 專案的開發流程。要在本專案寫程式、改前端、跑檢查或在瀏覽器驗證時使用。規則本身在 docs/，這裡只放做事的順序與命令。
 ---
 
@@ -10,7 +10,7 @@ description: Project Board 專案的開發流程。要在本專案寫程式、�
 ## 開工
 
 1. 讀 `CLAUDE.md`，再讀 `docs/requirements.md`、`docs/project_rules.md`，依任務讀其他 docs。
-2. 目前階段的任務說明在 `docs/dev/todo_prompts/`。
+2. 目前階段的任務說明在 `docs/dev/in_progress/`（已完成的在 `done/`，未做的在 `todo/`）；進度入口是 `docs/dev/PROGRESS.md`。
 3. `requirements.md` 的「待定」項目不自行決定：先提建議，等使用者確認。
 4. 一次只做一種作業：新功能、修 bug、調整既有行為（見 `docs/dev_guidelines/04_change_workflow.md`）。
 

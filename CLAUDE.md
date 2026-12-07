@@ -10,7 +10,7 @@
 2. `docs/project_rules.md`：本專案必須遵守的底線。
 3. 依任務再讀：`docs/data_model.md`、`docs/permissions_and_audit.md`、`docs/security.md`、`docs/timeline_spec.md`。
 4. 開發守則：`docs/dev_guidelines/`（不要改 `Reusable_Dev_Guidelines/`，那是來源）。
-5. 分階段的任務說明：`docs/dev/todo_prompts/`。
+5. 分階段的任務說明：`docs/dev/in_progress/`（正在做的階段）、`docs/dev/todo/`（未做）、`docs/dev/done/`（已完成）；入口是 `docs/dev/PROGRESS.md`。
 
 ## 絕對底線（細節見 docs）
 
