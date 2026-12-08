@@ -69,6 +69,10 @@ export function describeAudit(entry: AuditEntry, names: AuditNames): string {
   const target = (map: ReadonlyMap<string, string>) => (entry.target_id ? (map.get(entry.target_id) ?? UNKNOWN) : UNKNOWN);
   const detail = entry.detail as Record<string, unknown>;
   switch (entry.action) {
+    case 'account.create':
+      return `${who} 建立了帳號「${target(names.profile)}」`;
+    case 'account.password_reset':
+      return `${who} 重設了帳號「${target(names.profile)}」的密碼`;
     case 'account.approve':
       return `${who} 核准了帳號「${target(names.profile)}」`;
     case 'account.enable':

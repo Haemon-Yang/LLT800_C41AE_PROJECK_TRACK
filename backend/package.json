@@ -8,7 +8,8 @@
     "test": "vitest run",
     "db:push": "node tools/db.mjs push",
     "types": "node tools/db.mjs types",
-    "db:config": "node tools/config.mjs"
+    "db:config": "node tools/config.mjs",
+    "fn:deploy": "node tools/fn.mjs deploy"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",

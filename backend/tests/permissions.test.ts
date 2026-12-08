@@ -208,6 +208,97 @@ describe('4. 成員無法提權', () => {
   });
 });
 
+describe('4b. 管理者建立帳號的資料庫檢查點（Edge Function create-user 會呼叫）', () => {
+  it('只有已核准的管理者通過建立前的檢查；成員、待核准、已停用、訪客都不行', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_assert_can_create_account()`));
+    for (const who of [w.alice, w.pending, w.disabled]) {
+      const f = await fails(as(c, who, () => c.query(`select public.admin_assert_can_create_account()`)));
+      expect(f.code).toBe('PB403');
+    }
+    const anon = await fails(as(c, 'anon', () => c.query(`select public.admin_assert_can_create_account()`)));
+    expect(anon.code).toBe('42501');
+  });
+
+  it('管理者能把剛建立的待核准帳號設為已核准，並留下 account.create 與 account.approve 稽核', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_finalize_created_account($1::uuid)`, [w.pending]));
+    const row = await c.query<{ status: string; approved_by: string }>(`select status, approved_by from public.profiles where id = $1`, [w.pending]);
+    expect(row.rows[0]).toEqual({ status: 'approved', approved_by: w.admin });
+    const audit = await c.query<{ action: string; actor_id: string }>(
+      `select action, actor_id from public.audit_log where target_id = $1 and action in ('account.create', 'account.approve') order by action`,
+      [w.pending],
+    );
+    expect(audit.rows).toEqual([
+      { action: 'account.approve', actor_id: w.admin },
+      { action: 'account.create', actor_id: w.admin },
+    ]);
+  });
+
+  it('成員、待核准、已停用、訪客不能呼叫', async () => {
+    for (const who of [w.alice, w.pending, w.disabled]) {
+      const f = await fails(as(c, who, () => c.query(`select public.admin_finalize_created_account($1::uuid)`, [w.pending])));
+      expect(f.code).toBe('PB403');
+    }
+    const anon = await fails(as(c, 'anon', () => c.query(`select public.admin_finalize_created_account($1::uuid)`, [w.pending])));
+    expect(anon.code).toBe('42501');
+    const row = await c.query<{ status: string }>(`select status from public.profiles where id = $1`, [w.pending]);
+    expect(row.rows[0]!.status).toBe('pending');
+  });
+
+  it('不能拿來核准舊的待核准帳號、已核准的帳號，也找不到不存在的帳號', async () => {
+    await c.query(`update public.profiles set created_at = now() - interval '1 hour' where id = $1`, [w.pending]);
+    const old = await fails(as(c, w.admin, () => c.query(`select public.admin_finalize_created_account($1::uuid)`, [w.pending])));
+    expect(old.code).toBe('PB422');
+    const approved = await fails(as(c, w.admin, () => c.query(`select public.admin_finalize_created_account($1::uuid)`, [w.alice])));
+    expect(approved.code).toBe('PB422');
+    const missing = await fails(as(c, w.admin, () => c.query(`select public.admin_finalize_created_account(gen_random_uuid())`)));
+    expect(missing.code).toBe('PB404');
+  });
+});
+
+describe('4c. 管理者重設密碼的資料庫檢查點（Edge Function reset-password 會呼叫）', () => {
+  it('管理者對別人通過檢查；成員、待核准、已停用、訪客都不行', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_assert_can_reset_password($1::uuid)`, [w.alice]));
+    // 待核准與已停用的人也可以是對象（忘記密碼的人可能是任何狀態）
+    await as(c, w.admin, () => c.query(`select public.admin_assert_can_reset_password($1::uuid)`, [w.pending]));
+    await as(c, w.admin, () => c.query(`select public.admin_assert_can_reset_password($1::uuid)`, [w.disabled]));
+    for (const who of [w.alice, w.pending, w.disabled]) {
+      const f = await fails(as(c, who, () => c.query(`select public.admin_assert_can_reset_password($1::uuid)`, [w.bob])));
+      expect(f.code).toBe('PB403');
+    }
+    const anon = await fails(as(c, 'anon', () => c.query(`select public.admin_assert_can_reset_password($1::uuid)`, [w.bob])));
+    expect(anon.code).toBe('42501');
+  });
+
+  it('管理者不能對自己用，也找不到不存在的帳號', async () => {
+    const self = await fails(as(c, w.admin, () => c.query(`select public.admin_assert_can_reset_password($1::uuid)`, [w.admin])));
+    expect(self.code).toBe('PB403');
+    const missing = await fails(as(c, w.admin, () => c.query(`select public.admin_assert_can_reset_password(gen_random_uuid())`)));
+    expect(missing.code).toBe('PB404');
+  });
+
+  it('寫入稽核紀錄 account.password_reset，且內容不含密碼', async () => {
+    await as(c, w.admin, () => c.query(`select public.admin_record_password_reset($1::uuid)`, [w.alice]));
+    const audit = await c.query<{ action: string; actor_id: string; detail: unknown }>(
+      `select action, actor_id, detail from public.audit_log where target_id = $1 and action = 'account.password_reset'`,
+      [w.alice],
+    );
+    expect(audit.rows).toEqual([{ action: 'account.password_reset', actor_id: w.admin, detail: {} }]);
+  });
+
+  it('成員、待核准、已停用、訪客不能寫稽核紀錄；對自己也不行', async () => {
+    for (const who of [w.alice, w.pending, w.disabled]) {
+      const f = await fails(as(c, who, () => c.query(`select public.admin_record_password_reset($1::uuid)`, [w.bob])));
+      expect(f.code).toBe('PB403');
+    }
+    const anon = await fails(as(c, 'anon', () => c.query(`select public.admin_record_password_reset($1::uuid)`, [w.bob])));
+    expect(anon.code).toBe('42501');
+    const self = await fails(as(c, w.admin, () => c.query(`select public.admin_record_password_reset($1::uuid)`, [w.admin])));
+    expect(self.code).toBe('PB403');
+    const n = await c.query<{ n: string }>(`select count(*) as n from public.audit_log where action = 'account.password_reset'`);
+    expect(Number(n.rows[0]!.n)).toBe(0);
+  });
+});
+
 describe('5. 已停用的人什麼都讀不到、寫不進去', () => {
   it('讀不到事件、tag、類別、project，連自己的 profile 都讀不到', async () => {
     await createEvent(c, w.alice, w.project, { tags: ['t'] });

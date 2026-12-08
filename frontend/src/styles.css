@@ -604,6 +604,7 @@ input, textarea, select { font: inherit; }
 .dialog { width: min(560px, 92vw); max-height: 90vh; padding: 20px 24px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink); }
 .dialog-wide { width: min(720px, 94vw); padding: 0; overflow: auto; }
 .dialog-small { width: min(440px, 92vw); }
+.dialog-form { width: min(520px, 94vw); }
 .dialog::backdrop { background: rgba(31, 38, 51, 0.45); }
 .dialog h2 { margin-top: 0; }
 .error-list { max-height: 240px; overflow: auto; padding-left: 20px; }
@@ -651,6 +652,12 @@ select:focus-visible,
 .tag-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* 設定視窗 */
+.settings-group { margin: 16px 0; padding: 0 16px 4px; border: 1px solid var(--border); border-radius: 10px; }
+/* 標題與功能之間用一條線分開 */
+.settings-group h3 { margin: 0; padding: 12px 0 10px; font-size: 1rem; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+.settings-group .settings-list { margin: 0; }
+.settings-group .settings-list li:last-child { border-bottom: none; }
+.settings-group-admin { border-left: 4px solid var(--accent); }
 .settings-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 4px; }
 .settings-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .settings-list p { margin: 4px 0 0; }
@@ -668,6 +675,23 @@ select:focus-visible,
 }
 .auth-card h1 { margin-bottom: 4px; }
 .auth-card label { display: block; margin-bottom: 4px; font-weight: 600; }
+/* 表單區塊（建立帳號等對話框） */
+.field { margin: 0 0 14px; }
+.field-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.field-label small { font-weight: 400; color: var(--ink-soft); margin-left: 6px; }
+.choice-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choice { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.choice:hover { border-color: var(--primary); }
+.choice:has(input:checked) { border-color: var(--primary); background: #e6f3f4; box-shadow: inset 0 0 0 1px var(--primary); }
+.choice:has(input:focus-visible), .chip:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.choice input { accent-color: var(--primary); margin: 0; }
+.choice-tag { margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--primary); color: #fff; }
+.chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); cursor: pointer; font-size: 14px; transition: border-color 0.15s, background 0.15s; }
+.chip:hover { border-color: var(--primary); }
+.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip:has(input:checked) { border-color: var(--primary); background: var(--primary); color: #fff; }
+.chip:has(input:checked)::before { content: '✓'; font-size: 12px; }
 .auth-input {
   box-sizing: border-box;
   width: 100%;
@@ -703,3 +727,10 @@ select:focus-visible,
 .tag-add .field-grow input, .tag-edit .field-grow input { width: 100%; box-sizing: border-box; }
 .tag-add .field-inline input[type='color'], .tag-edit .field-inline input[type='color'] { width: 56px; padding: 0; }
 .tag-add, .tag-edit { align-items: flex-end; }
+
+/* 密碼輸入框的顯示／隱藏按鈕 */
+.password-field { position: relative; }
+.password-field .auth-input { padding-right: 42px; }
+.password-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: flex; align-items: center; padding: 5px; border: 0; border-radius: 6px; background: transparent; color: var(--primary); font: inherit; font-size: 14px; cursor: pointer; }
+.password-toggle:hover { background: var(--surface-muted, rgba(0, 0, 0, 0.05)); }
+.password-toggle:focus-visible { outline: 2px solid var(--primary); }

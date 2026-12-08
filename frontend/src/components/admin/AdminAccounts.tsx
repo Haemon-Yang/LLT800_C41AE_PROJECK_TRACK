@@ -9,6 +9,8 @@ import type { AdminAccount, Role } from '../../types';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { ErrorState, Skeleton } from '../StateViews';
 import { useAsync } from '../../hooks/useAsync';
+import { CreateAccountDialog } from './CreateAccountDialog';
+import { ResetPasswordDialog } from './ResetPasswordDialog';
 import { useAdminAction } from './useAdminAction';
 
 type Pending =
@@ -20,6 +22,8 @@ export function AdminAccounts({ meId }: { meId: string }) {
   const load = useAsync(() => api.adminListAccounts(), []);
   const { busy, error, run } = useAdminAction(load.reload);
   const [pending, setPending] = useState<Pending>(null);
+  const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState<AdminAccount | null>(null);
   const accounts = useMemo(() => sortAccounts(load.data ?? []), [load.data]);
 
   if (load.status === 'error') return <ErrorState message={userMessage(load.error)} onRetry={load.reload} />;
@@ -29,6 +33,11 @@ export function AdminAccounts({ meId }: { meId: string }) {
 
   return (
     <div>
+      <div className="button-row">
+        <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
+          建立帳號
+        </button>
+      </div>
       {waiting > 0 && (
         <div className="notice notice-warn" role="status">
           <p>有 {waiting} 個帳號等待核准。核准前請確認申請人的身分。</p>
@@ -79,6 +88,11 @@ export function AdminAccounts({ meId }: { meId: string }) {
                       改為{ROLE_LABELS[actions.changeRoleTo]}
                     </button>
                   )}
+                  {account.id !== meId && (
+                    <button type="button" className="button" disabled={busy} onClick={() => setResetting(account)}>
+                      重設密碼
+                    </button>
+                  )}
                   {actions.disable && (
                     <button type="button" className="button button-danger" disabled={busy} onClick={() => setPending({ kind: 'disable', account })}>
                       {account.status === 'pending' ? '拒絕' : '停用'}
@@ -91,6 +105,8 @@ export function AdminAccounts({ meId }: { meId: string }) {
         </tbody>
       </table>
 
+      {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(null)} onDone={load.reload} />}
+      {creating && <CreateAccountDialog onClose={() => setCreating(false)} onCreated={load.reload} />}
       {pending?.kind === 'disable' && (
         <ConfirmDialog
           title={pending.account.status === 'pending' ? '拒絕帳號' : '停用帳號'}

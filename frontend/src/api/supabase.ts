@@ -5,8 +5,9 @@
 //   PB403 / 42501 → forbidden　PB404 → not_found　PB409 version_conflict → version_conflict
 //   PB422 → validation（message 是欄位鍵，匯入時 details 是逐列錯誤 JSON）　沒有錯誤碼 → 網路問題
 
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import type { Api } from '.';
-import { ApiError, validationMessage } from './errors';
+import { ApiError, createFailureMessage, resetFailureMessage, validationMessage } from './errors';
 import type { Client } from './client';
 import { todayLocal } from '../lib/dates';
 import type { Database, Json } from './database.types';
@@ -63,6 +64,31 @@ export function toApiError(error: DbError): ApiError {
     default:
       return new ApiError('unexpected', message);
   }
+}
+
+/**
+ * 伺服器端函式 create-user 的失敗轉成 ApiError。只讀分類碼，不往外傳原始訊息。
+ * 呼叫者一定是管理者（否則是 401／403），所以可以顯示具體原因；登入與註冊畫面不可以這樣做。
+ */
+export async function toFunctionError(error: unknown, describe: (body: unknown) => string = createFailureMessage): Promise<ApiError> {
+  if (error instanceof FunctionsHttpError) {
+    const response = error.context instanceof Response ? error.context : null;
+    const status = response?.status ?? 0;
+    if (status === 401 || status === 403) return new ApiError('forbidden', '');
+    if (status === 404) return new ApiError('not_found', '');
+    if (status === 422) {
+      let body: unknown = null;
+      try {
+        body = await response?.clone().json();
+      } catch {
+        body = null;
+      }
+      return new ApiError('validation', describe(body));
+    }
+    return new ApiError('unexpected', '');
+  }
+  if (error instanceof FunctionsFetchError || error instanceof FunctionsRelayError) return new ApiError('network', '');
+  return new ApiError('unexpected', '');
 }
 
 function parseRowErrors(details: string | null | undefined): RowError[] {
@@ -161,6 +187,36 @@ export function createSupabaseApi(client: Client): Api {
       guard(async () => {
         const { error } = await client.rpc('admin_set_account_status', { p_user_id: userId, p_status: status });
         if (error) throw toApiError(error);
+      }),
+
+    adminCreateAccount: (email, displayName, password) =>
+      guard(async () => {
+        const { data, error } = await client.functions.invoke('create-user', {
+          body: { email, display_name: displayName, password },
+        });
+        if (error) throw await toFunctionError(error);
+        if (
+          !isRecord(data) ||
+          typeof data.id !== 'string' ||
+          typeof data.email !== 'string' ||
+          !(typeof data.password === 'string' || data.password === null) ||
+          typeof data.approved !== 'boolean'
+        ) {
+          throw new ApiError('unexpected', 'bad response');
+        }
+        return { id: data.id, email: data.email, password: data.password, approved: data.approved };
+      }),
+
+    adminResetPassword: (userId, password) =>
+      guard(async () => {
+        const { data, error } = await client.functions.invoke('reset-password', {
+          body: { user_id: userId, password },
+        });
+        if (error) throw await toFunctionError(error, resetFailureMessage);
+        if (!isRecord(data) || !(typeof data.password === 'string' || data.password === null) || typeof data.recorded !== 'boolean') {
+          throw new ApiError('unexpected', 'bad response');
+        }
+        return { password: data.password, recorded: data.recorded };
       }),
 
     adminSetRole: (userId, role: Role) =>

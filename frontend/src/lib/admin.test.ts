@@ -67,6 +67,8 @@ describe('describeAudit', () => {
   it('帳號動作用顯示名稱', () => {
     expect(describeAudit(entry('account.approve', {}), names)).toBe('Alice 核准了帳號「Bob」');
     expect(describeAudit(entry('account.disable', {}), names)).toBe('Alice 停用了帳號「Bob」');
+    expect(describeAudit(entry('account.create', {}), names)).toBe('Alice 建立了帳號「Bob」');
+    expect(describeAudit(entry('account.password_reset', {}), names)).toBe('Alice 重設了帳號「Bob」的密碼');
     expect(describeAudit(entry('account.role_change', { to: 'admin' }), names)).toBe('Alice 把「Bob」的角色改成管理者');
   });
   it('project 與類別', () => {

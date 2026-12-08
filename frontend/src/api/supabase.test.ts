@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { userMessage } from './errors';
+import { createFailureMessage, resetFailureMessage, userMessage } from './errors';
 import { toApiError } from './supabase';
 
 describe('toApiError：資料庫錯誤碼對應', () => {
@@ -62,5 +62,36 @@ describe('toApiError：資料庫錯誤碼對應', () => {
   it('重複名稱與仍被使用的資料有明確說明', () => {
     expect(toApiError({ code: '23505', message: 'duplicate key' }).message).toBe('名稱已經存在');
     expect(toApiError({ code: '23503', message: 'fk violation' }).code).toBe('validation');
+  });
+});
+
+describe('createFailureMessage：建立帳號失敗時給管理者的原因', () => {
+  it('密碼不符規則：列出缺哪一項，看不懂的原因略過', () => {
+    expect(createFailureMessage({ reason: 'weak_password', reasons: ['length', 'characters'] })).toBe(
+      '密碼不符合後台的規則：長度不足、缺少需要的字元類型。',
+    );
+    expect(createFailureMessage({ reason: 'weak_password', reasons: ['pwned', 'zzz'] })).toBe('密碼不符合後台的規則：出現在已外洩的密碼清單。');
+    expect(createFailureMessage({ reason: 'weak_password', reasons: [] })).toContain('密碼不符合後台的規則');
+  });
+  it('已存在、被拒絕、輸入錯誤', () => {
+    expect(createFailureMessage({ reason: 'exists' })).toBe('這個 Email 已經有帳號。');
+    expect(createFailureMessage({ reason: 'rejected' })).toBe('這個 Email 不被允許建立帳號。');
+    expect(createFailureMessage({ error: 'invalid_input' })).toContain('Email 格式');
+  });
+  it('其他或不是物件：通用說明，不洩漏原始內容', () => {
+    for (const body of [null, 'oops', 5, { reason: 'other' }, { reason: 'something', detail: 'secret' }]) {
+      expect(createFailureMessage(body)).toBe('無法建立帳號，請稍後再試。');
+    }
+  });
+});
+
+describe('resetFailureMessage：重設密碼失敗時給管理者的原因', () => {
+  it('說明具體原因，看不懂的用通用說明', () => {
+    expect(resetFailureMessage({ reason: 'same_password' })).toBe('新密碼不能和目前的密碼相同。');
+    expect(resetFailureMessage({ reason: 'weak_password', reasons: ['length'] })).toBe('密碼不符合後台的規則：長度不足。');
+    expect(resetFailureMessage({ error: 'invalid_input' })).toContain('72');
+    for (const body of [null, {}, { reason: 'other' }, 'x']) {
+      expect(resetFailureMessage(body)).toBe('無法重設密碼，請稍後再試。');
+    }
   });
 });

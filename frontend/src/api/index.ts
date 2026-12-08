@@ -6,6 +6,8 @@ import type {
   AdminAccount,
   AuditEntry,
   CategoryInput,
+  CreatedAccount,
+  PasswordReset,
   Role,
   Category,
   EventInput,
@@ -60,6 +62,12 @@ export interface Api {
   /** 核准、啟用（approved）或停用（disabled）。對自己、或停用最後一位管理者時資料庫會拒絕。 */
   adminSetAccountStatus(userId: string, status: 'approved' | 'disabled'): Promise<void>;
   adminSetRole(userId: string, role: Role): Promise<void>;
+  /**
+   * 建立登入帳號（由伺服器端函式代為執行，前端沒有高權限金鑰）。
+   * password 為 null 時由伺服器隨機產生並只回傳這一次；自己指定時不會回傳。密碼規則由 Supabase Auth 強制。
+   */
+  adminCreateAccount(email: string, displayName: string, password: string | null): Promise<CreatedAccount>;
+  adminResetPassword(userId: string, password: string | null): Promise<PasswordReset>;
   /** 全部 project（不只自己所屬的）。 */
   adminListProjects(): Promise<Project[]>;
   adminCreateProject(name: string): Promise<string>;
@@ -104,6 +112,8 @@ export const api: Api = {
   adminListAccounts: () => impl().adminListAccounts(),
   adminSetAccountStatus: (userId, status) => impl().adminSetAccountStatus(userId, status),
   adminSetRole: (userId, role) => impl().adminSetRole(userId, role),
+  adminCreateAccount: (email, displayName, password) => impl().adminCreateAccount(email, displayName, password),
+  adminResetPassword: (userId, password) => impl().adminResetPassword(userId, password),
   adminListProjects: () => impl().adminListProjects(),
   adminCreateProject: (name) => impl().adminCreateProject(name),
   adminListProjectMembers: (projectId) => impl().adminListProjectMembers(projectId),

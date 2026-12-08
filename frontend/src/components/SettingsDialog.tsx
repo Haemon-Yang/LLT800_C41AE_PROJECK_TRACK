@@ -11,8 +11,17 @@ interface SettingsDialogProps {
   onClose: () => void;
 }
 
+/** 設定分兩區：所有人都有的「一般功能」，與只有管理者看得到的「管理者功能」。 */
+type Group = 'general' | 'admin';
+
+const GROUPS: readonly { id: Group; title: string }[] = [
+  { id: 'general', title: '一般功能' },
+  { id: 'admin', title: '管理者功能' },
+];
+
 interface Section {
   id: string;
+  group: Group;
   title: string;
   description: string;
   actionLabel: string;
@@ -33,6 +42,7 @@ export function SettingsDialog({ user, hasProject, onOpenTags, onOpenAdmin, onCl
   const sections: Section[] = [
     {
       id: 'tags',
+      group: 'general',
       title: '管理 tag',
       description: '同一個 project 的成員共用同一組 tag。可以新增、改名、刪除；刪除會從這個 project 所有事件移除該 tag。',
       actionLabel: '開啟',
@@ -42,8 +52,9 @@ export function SettingsDialog({ user, hasProject, onOpenTags, onOpenAdmin, onCl
     },
     {
       id: 'admin',
+      group: 'admin',
       title: '帳號管理',
-      description: '核准、停用、啟用帳號與改角色；管理 project 成員與固定類別；查看稽核紀錄。管理者只管帳號，不能修改別人的事件。',
+      description: '建立帳號、核准、停用、啟用帳號與改角色；管理 project 成員與固定類別；查看稽核紀錄。',
       actionLabel: '開啟',
       // 只是隱藏入口；資料庫對非管理者的呼叫一律拒絕。
       visible: (u) => u.role === 'admin',
@@ -55,22 +66,34 @@ export function SettingsDialog({ user, hasProject, onOpenTags, onOpenAdmin, onCl
   return (
     <dialog ref={ref} className="dialog" aria-labelledby="settings-title" onClose={onClose} onClick={(event) => isBackdropClick(event) && onClose()}>
       <h2 id="settings-title">設定</h2>
-      <ul className="settings-list">
-        {shown.map((section) => {
-          const blocked = section.unavailable?.(hasProject) ?? null;
-          return (
-            <li key={section.id}>
-              <div>
-                <strong>{section.title}</strong>
-                <p className="muted">{blocked ?? section.description}</p>
-              </div>
-              <button type="button" className="button" disabled={blocked !== null} onClick={section.run}>
-                {section.actionLabel}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {GROUPS.map((group) => {
+        const items = shown.filter((s) => s.group === group.id);
+        if (items.length === 0) return null;
+        return (
+          <section key={group.id} className={`settings-group settings-group-${group.id}`} aria-labelledby={`settings-group-${group.id}`}>
+            <h3 id={`settings-group-${group.id}`}>
+              {group.title}
+              {group.id === 'admin' && <span className="status-badge status-pending">管理者</span>}
+            </h3>
+            <ul className="settings-list">
+              {items.map((section) => {
+                const blocked = section.unavailable?.(hasProject) ?? null;
+                return (
+                  <li key={section.id}>
+                    <div>
+                      <strong>{section.title}</strong>
+                      <p className="muted">{blocked ?? section.description}</p>
+                    </div>
+                    <button type="button" className="button" disabled={blocked !== null} onClick={section.run}>
+                      {section.actionLabel}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
       <div className="button-row">
         <button type="button" className="button" onClick={onClose} autoFocus>
           關閉

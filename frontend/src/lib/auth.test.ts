@@ -1,23 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AUTH_MESSAGES, validateSignIn, validateSignUp } from './auth';
-
-describe('validateSignUp', () => {
-  it('缺 email 或密碼', () => {
-    expect(validateSignUp('', 'x', 'x')).toBe('required');
-    expect(validateSignUp('  ', 'x', 'x')).toBe('required');
-    expect(validateSignUp('a@b.c', '', '')).toBe('required');
-  });
-  it('兩次密碼不同', () => {
-    expect(validateSignUp('a@b.c', 'abc', 'abd')).toBe('mismatch');
-  });
-  it('通過', () => {
-    expect(validateSignUp('a@b.c', 'abc', 'abc')).toBeNull();
-  });
-});
+import { AUTH_MESSAGES, validateSignIn } from './auth';
 
 describe('validateSignIn', () => {
   it('缺欄位與通過', () => {
     expect(validateSignIn('', 'x')).toBe('required');
+    expect(validateSignIn('  ', 'x')).toBe('required');
     expect(validateSignIn('a@b.c', '')).toBe('required');
     expect(validateSignIn('a@b.c', 'x')).toBeNull();
   });

@@ -125,6 +125,21 @@ export type TimelineEvent = Pick<EventRecord, 'id' | 'user_id' | 'event_date' | 
 export type TimelineUser = Member;
 
 /** 管理者才讀得到的帳號資料，含 email。只在管理者的帳號管理畫面使用。 */
+/** 管理者重設密碼的結果。password 是系統產生的新密碼，只會出現這一次；管理者自己指定時為 null。recorded=false 表示密碼已改但稽核紀錄沒寫成。 */
+export interface PasswordReset {
+  password: string | null;
+  recorded: boolean;
+}
+
+/** 管理者建立帳號的結果。password 是系統產生的初始密碼，只會出現這一次，畫面不可保存；管理者自己指定密碼時為 null。 */
+export interface CreatedAccount {
+  id: string;
+  email: string;
+  password: string | null;
+  /** false：帳號已建立但還是待核准（到帳號清單手動核准即可）。 */
+  approved: boolean;
+}
+
 export interface AdminAccount {
   id: string;
   display_name: string;

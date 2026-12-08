@@ -43,6 +43,40 @@ export function validationMessage(key: string): string {
   return VALIDATION_MESSAGES[key] ?? '資料不合法';
 }
 
+const WEAK_PASSWORD_REASONS: Readonly<Record<string, string>> = {
+  length: '長度不足',
+  characters: '缺少需要的字元類型',
+  pwned: '出現在已外洩的密碼清單',
+};
+
+/** 建立帳號失敗時給管理者看的具體原因。body 是 Edge Function 回的分類碼；看不懂就用通用說明。 */
+export function createFailureMessage(body: unknown): string {
+  const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  switch (record.reason) {
+    case 'weak_password': {
+      const reasons = Array.isArray(record.reasons)
+        ? record.reasons.flatMap((r) => (typeof r === 'string' && WEAK_PASSWORD_REASONS[r] ? [WEAK_PASSWORD_REASONS[r]] : []))
+        : [];
+      return reasons.length > 0 ? `密碼不符合後台的規則：${reasons.join('、')}。` : '密碼不符合後台的規則，請換一個更複雜的密碼。';
+    }
+    case 'exists':
+      return '這個 Email 已經有帳號。';
+    case 'rejected':
+      return '這個 Email 不被允許建立帳號。';
+  }
+  if (record.error === 'invalid_input') return 'Email 格式不正確，或密碼超過 72 個字元。';
+  return '無法建立帳號，請稍後再試。';
+}
+
+/** 重設密碼失敗時給管理者看的具體原因。 */
+export function resetFailureMessage(body: unknown): string {
+  const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  if (record.reason === 'same_password') return '新密碼不能和目前的密碼相同。';
+  if (record.reason === 'weak_password') return createFailureMessage(body);
+  if (record.error === 'invalid_input') return '密碼不可空白，也不可超過 72 個字元。';
+  return '無法重設密碼，請稍後再試。';
+}
+
 /** 顯示給使用者的通用說明，不顯示資料庫或服務的原始訊息。 */
 export function userMessage(error: unknown): string {
   if (error instanceof ApiError) {

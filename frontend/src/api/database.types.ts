@@ -212,8 +212,20 @@ isOneToOne: false
             "admin_add_project_member":
 { Args: { "p_project_id": string,"p_user_id": string }; Returns: undefined
                            },
+"admin_assert_can_create_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"admin_assert_can_reset_password":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
 "admin_create_project":
 { Args: { "p_name": string }; Returns: string
+                           },
+"admin_finalize_created_account":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
+"admin_record_password_reset":
+{ Args: { "p_user_id": string }; Returns: undefined
                            },
 "admin_remove_project_member":
 { Args: { "p_project_id": string,"p_user_id": string }; Returns: undefined
@@ -235,6 +247,9 @@ isOneToOne: false
                            },
 "delete_tag":
 { Args: { "p_tag_id": string }; Returns: Json
+                           },
+"hook_before_user_created":
+{ Args: { "event": Json }; Returns: Json
                            },
 "import_events":
 { Args: { "p_project_id": string,"p_rows": Json,"p_today"?: string }; Returns: Json
