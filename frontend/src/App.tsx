@@ -96,7 +96,7 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // 視窗回到前景且距離上次載入夠久時自動重新整理。不用輪詢或即時訂閱。
+  // 視窗回到前景就重新整理（短時間內剛載入過的除外）。不用輪詢或即時訂閱。
   const lastLoadedAt = useRef(Date.now());
   useEffect(() => {
     if (load.status === 'success') lastLoadedAt.current = Date.now();
@@ -303,7 +303,16 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
             onClose={() => setSettingsOpen(false)}
           />
         )}
-        {adminOpen && data && data.me.role === 'admin' && <AdminDialog meId={data.me.id} onClose={() => setAdminOpen(false)} />}
+        {adminOpen && data && data.me.role === 'admin' && (
+          <AdminDialog
+            meId={data.me.id}
+            onClose={() => {
+              setAdminOpen(false);
+              // 在帳號管理改了成員、project、帳號狀態，主畫面的資料（人員列、project 清單）要跟著更新。
+              reload();
+            }}
+          />
+        )}
         {tagsOpen && panelContext && (
           <TagManager
             projectId={panelContext.project.id}

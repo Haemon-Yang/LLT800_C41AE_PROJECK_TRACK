@@ -15,8 +15,11 @@ export const FUTURE_DAYS_ALLOWED = 0;
 /** 時間軸與表格預設載入最近幾天。 */
 export const DEFAULT_RANGE_DAYS = 90;
 
-/** 視窗回到前景且距離上次載入超過這個毫秒數時自動重新整理。 */
-export const AUTO_REFRESH_AFTER_MS = 5 * 60 * 1000;
+/**
+ * 視窗回到前景時自動重新整理；距離上次載入不到這個毫秒數就不重複載入（避免來回切換分頁時連發請求）。
+ * 原本是 5 分鐘，2026-12-12 改成 5 秒：成員被移出 project、別人新增或標記刪除事件，回到分頁就要看到。
+ */
+export const AUTO_REFRESH_AFTER_MS = 5 * 1000;
 
 /** 時間軸上兩個標記的最小像素距離，小於它就合併。 */
 export const MARKER_MIN_GAP_PX = 22;
