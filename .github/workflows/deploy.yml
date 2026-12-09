@@ -1,0 +1,88 @@
+# 前端建置並發佈到 GitHub Pages。
+# 需要在 repo 的 Settings > Secrets and variables > Actions > Variables 設定兩個「變數」（不是 secrets）：
+#   SUPABASE_URL                正式 Supabase 專案網址（公開值）
+#   SUPABASE_PUBLISHABLE_KEY    公開金鑰 sb_publishable_…（公開值，前端本來就會帶著）
+# 絕不可把 secret key、資料庫連線字串、access token 放進這個 repo 的任何設定。
+# Settings > Pages > Source 要選「GitHub Actions」。
+
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      # 網站放在 https://<帳號>.github.io/<repo 名稱>/ ，所以 base path 是 repo 名稱
+      VITE_BASE_PATH: /${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 確認有設定 Supabase 變數
+        run: |
+          test -n "$SUPABASE_URL" || { echo "沒有設定 SUPABASE_URL 變數"; exit 1; }
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "沒有設定 SUPABASE_PUBLISHABLE_KEY 變數"; exit 1; }
+          case "$SUPABASE_PUBLISHABLE_KEY" in
+            sb_publishable_*) ;;
+            *) echo "SUPABASE_PUBLISHABLE_KEY 不是公開金鑰（sb_publishable_ 開頭）"; exit 1 ;;
+          esac
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安裝相依套件
+        working-directory: frontend
+        run: npm ci
+
+      - name: 測試
+        working-directory: frontend
+        run: npx vitest run
+
+      - name: 建置（含型別檢查）
+        working-directory: frontend
+        run: npm run build
+
+      - name: 檢查建置結果不含不該出現的字串
+        working-directory: frontend
+        run: |
+          if grep -r -l -E "service_role|project_board_dev_state|DevToolbar|DevLogin|AssignPreview|postgres://|pooler\.supabase|SUPABASE_DIRECT|sb_secret_[A-Za-z0-9_-]{16,}" dist; then
+            echo "建置結果含有不該公開的字串，停止發佈"; exit 1
+          fi
+          grep -r -q "$SUPABASE_URL" dist || { echo "建置結果沒有帶到 Supabase 網址，停止發佈"; exit 1; }
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
