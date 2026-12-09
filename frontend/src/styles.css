@@ -479,11 +479,19 @@ th { background: var(--surface-muted); }
 .event-form .form-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .event-form label { font-weight: 600; font-size: 14px; }
 input, textarea, select { font: inherit; }
-.event-form input, .event-form textarea {
+.event-form input[type='text'], .event-form input[type='date'], .event-form textarea, .event-form select {
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: #fff;
+}
+.event-form select {
+  appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
 }
 .event-form [aria-invalid='true'] { border-color: #c4493f; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
