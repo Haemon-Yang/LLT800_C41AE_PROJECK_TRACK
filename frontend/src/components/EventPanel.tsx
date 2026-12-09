@@ -466,7 +466,7 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
   const id = useId();
   const [assignee, setAssignee] = useState('');
   const [fullControl, setFullControl] = useState(false);
-  const assignable = [...ctx.usersById.values()].filter((u) => u.id !== ctx.me.id);
+  const assignable = [...ctx.usersById.values()].filter((u) => u.id !== ctx.me.id && u.is_removed !== true);
   // 開始編輯時看到的版本；之後即使背景重新載入，送出仍用這個版本，才能偵測到衝突。
   const [baseRevision] = useState(event?.revision ?? 0);
   const [draft, setDraft] = useState<EventDraft>(() =>

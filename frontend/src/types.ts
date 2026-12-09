@@ -19,6 +19,8 @@ export interface Profile {
 export type Member = Pick<Profile, 'id' | 'display_name'> & {
   /** 是不是這個 project 的 lead（可以指派事件）。只有管理者能設定。 */
   is_lead?: boolean;
+  /** 帳號已被管理者移除（名字與事件保留）。不是成員，不能被指派。 */
+  is_removed?: boolean;
 };
 
 /** 使用者可以隸屬多個 project；事件屬於單一 project。 */
@@ -196,6 +198,8 @@ export interface AdminAccount {
   role: Role;
   status: AccountStatus;
   created_at: string;
+  /** 帳號被移除（匿名化）的時間；null 表示還在。移除後 email 是占位值。 */
+  removed_at: string | null;
 }
 
 /** 稽核紀錄（只有管理者讀得到）。detail 不含事件內文與 email。 */

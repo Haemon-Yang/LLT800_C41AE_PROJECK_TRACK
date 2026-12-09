@@ -133,7 +133,7 @@ describe('2. 成員讀得到別人的事件，改不了別人的事件', () => {
     const ids = members.rows.map((m) => m.id).sort();
     // 已核准且同 project：admin、admin2、alice、bob（pending、disabled 不列）
     expect(ids).toEqual([w.admin, w.admin2, w.alice, w.bob].sort());
-    expect(Object.keys(members.rows[0]!).sort()).toEqual(['display_name', 'id', 'is_lead']);
+    expect(Object.keys(members.rows[0]!).sort()).toEqual(['display_name', 'id', 'is_lead', 'is_removed']);
   });
 });
 

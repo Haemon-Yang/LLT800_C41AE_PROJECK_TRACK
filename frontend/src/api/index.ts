@@ -77,6 +77,8 @@ export interface Api {
    */
   adminCreateAccount(email: string, displayName: string, password: string | null): Promise<CreatedAccount>;
   adminResetPassword(userId: string, password: string | null): Promise<PasswordReset>;
+  /** 匿名化移除：刪除登入身分，名字與事件保留。只有已停用的帳號能移除。 */
+  adminRemoveAccount(userId: string): Promise<void>;
   /** 全部 project（不只自己所屬的）。 */
   adminListProjects(): Promise<Project[]>;
   adminCreateProject(name: string): Promise<string>;
@@ -133,6 +135,7 @@ export const api: Api = {
   adminSetRole: (userId, role) => impl().adminSetRole(userId, role),
   adminCreateAccount: (email, displayName, password) => impl().adminCreateAccount(email, displayName, password),
   adminResetPassword: (userId, password) => impl().adminResetPassword(userId, password),
+  adminRemoveAccount: (userId) => impl().adminRemoveAccount(userId),
   adminListProjects: () => impl().adminListProjects(),
   adminCreateProject: (name) => impl().adminCreateProject(name),
   adminListProjectMembers: (projectId) => impl().adminListProjectMembers(projectId),

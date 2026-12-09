@@ -85,6 +85,14 @@ export function resetFailureMessage(body: unknown): string {
   return '無法重設密碼，請稍後再試。';
 }
 
+/** 移除帳號失敗時給管理者看的具體原因。 */
+export function removeFailureMessage(body: unknown): string {
+  const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  if (record.error === 'not_disabled') return '要先停用帳號，才能移除。';
+  if (record.error === 'already_removed') return '這個帳號已經移除了。';
+  return '無法移除帳號，請稍後再試。';
+}
+
 /** 顯示給使用者的通用說明，不顯示資料庫或服務的原始訊息。 */
 export function userMessage(error: unknown): string {
   if (error instanceof ApiError) {

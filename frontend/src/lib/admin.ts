@@ -7,8 +7,10 @@ import type { AdminAccount, AuditEntry, Role } from '../types';
 /** 待核准排最前面，其次依顯示名稱。 */
 export function sortAccounts(accounts: readonly AdminAccount[]): AdminAccount[] {
   const rank = { pending: 0, approved: 1, disabled: 2 } as const;
+  // 已移除的排最後。
+  const order = (a: AdminAccount) => (a.removed_at !== null ? 3 : rank[a.status]);
   return [...accounts].sort(
-    (a, b) => rank[a.status] - rank[b.status] || a.display_name.localeCompare(b.display_name, 'zh-Hant') || a.id.localeCompare(b.id),
+    (a, b) => order(a) - order(b) || a.display_name.localeCompare(b.display_name, 'zh-Hant') || a.id.localeCompare(b.id),
   );
 }
 
@@ -16,18 +18,20 @@ export interface AccountActions {
   approve: boolean;
   disable: boolean;
   enable: boolean;
+  /** 匿名化移除：只有已停用（且還沒移除）的帳號。 */
+  remove: boolean;
   /** 可切換到的另一個角色；沒有就是 null。 */
   changeRoleTo: Role | null;
 }
 
-const NONE: AccountActions = { approve: false, disable: false, enable: false, changeRoleTo: null };
+const NONE: AccountActions = { approve: false, disable: false, enable: false, remove: false, changeRoleTo: null };
 
 /**
  * 對 target 能做哪些動作。自己一律不能（資料庫也擋）；
  * 最後一位（已核准的）管理者不能停用或降級（資料庫也擋）。
  */
 export function accountActions(meId: string, target: AdminAccount, accounts: readonly AdminAccount[]): AccountActions {
-  if (target.id === meId) return NONE;
+  if (target.id === meId || target.removed_at !== null) return NONE;
   const approvedAdmins = accounts.filter((a) => a.role === 'admin' && a.status === 'approved').length;
   const lastAdmin = target.role === 'admin' && target.status === 'approved' && approvedAdmins <= 1;
   switch (target.status) {
@@ -41,7 +45,7 @@ export function accountActions(meId: string, target: AdminAccount, accounts: rea
         changeRoleTo: lastAdmin ? null : target.role === 'admin' ? 'member' : 'admin',
       };
     case 'disabled':
-      return { ...NONE, enable: true };
+      return { ...NONE, enable: true, remove: true };
   }
 }
 
@@ -73,6 +77,10 @@ export function describeAudit(entry: AuditEntry, names: AuditNames): string {
       return `${who} 建立了帳號「${target(names.profile)}」`;
     case 'account.password_reset':
       return `${who} 重設了帳號「${target(names.profile)}」的密碼`;
+    case 'account.remove': {
+      const kept = typeof detail.events_kept === 'number' ? `，保留 ${detail.events_kept} 筆事件` : '';
+      return `${who} 移除了帳號「${target(names.profile)}」${kept}`;
+    }
     case 'account.approve':
       return `${who} 核准了帳號「${target(names.profile)}」`;
     case 'account.enable':

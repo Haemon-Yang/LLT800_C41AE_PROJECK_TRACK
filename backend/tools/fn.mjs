@@ -1,4 +1,4 @@
-// 維運用小工具：部署所有 Edge Function（supabase/functions 下的 create-user、reset-password）。
+// 維運用小工具：部署所有 Edge Function（supabase/functions 下的 create-user、reset-password、remove-account）。
 //   node tools/fn.mjs deploy    部署 supabase/functions 下全部函式
 //
 // 需要根目錄 .env 的 SUPABASE_URL（取專案 ref）與 SUPABASE_ACCESS_TOKEN

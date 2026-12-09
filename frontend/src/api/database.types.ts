@@ -125,14 +125,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"display_name": string,"email": string,"id": string,"role": string,"status": string
+                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"display_name": string,"email": string,"id": string,"removed_at": string | null,"role": string,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"display_name": string,"email": string,"id": string,"role"?: string,"status"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"display_name": string,"email": string,"id": string,"removed_at"?: string | null,"role"?: string,"status"?: string
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"id"?: string,"role"?: string,"status"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"id"?: string,"removed_at"?: string | null,"role"?: string,"status"?: string
                   }
                   Relationships: [
                     {
@@ -221,6 +221,9 @@ isOneToOne: false
 "admin_assert_can_create_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"admin_assert_can_remove_account":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
 "admin_assert_can_reset_password":
 { Args: { "p_user_id": string }; Returns: undefined
                            },
@@ -228,6 +231,9 @@ isOneToOne: false
 { Args: { "p_name": string }; Returns: string
                            },
 "admin_finalize_created_account":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
+"admin_finish_remove_account":
 { Args: { "p_user_id": string }; Returns: undefined
                            },
 "admin_record_password_reset":
@@ -268,7 +274,7 @@ isOneToOne: false
                            },
 "list_project_members":
 { Args: { "p_project_id": string }; Returns: {
-              "display_name": string,"id": string,"is_lead": boolean
+              "display_name": string,"id": string,"is_lead": boolean,"is_removed": boolean
             }[]
                            },
 "reassign_event":

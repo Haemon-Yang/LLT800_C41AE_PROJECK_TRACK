@@ -75,7 +75,7 @@ export function AssignActions({ item, meId, users, onChanged, onOpenEvent }: Ass
     }
   }
 
-  const candidates = users.filter((u) => u.id !== item.assigner_id && u.id !== item.assignee_id);
+  const candidates = users.filter((u) => u.id !== item.assigner_id && u.id !== item.assignee_id && u.is_removed !== true);
 
   return (
     <section className="assign-actions" aria-label="操作">

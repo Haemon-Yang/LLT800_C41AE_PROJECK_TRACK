@@ -7,7 +7,7 @@
 
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import type { Api } from '.';
-import { ApiError, createFailureMessage, resetFailureMessage, validationMessage } from './errors';
+import { ApiError, createFailureMessage, removeFailureMessage, resetFailureMessage, validationMessage } from './errors';
 import type { Client } from './client';
 import { todayLocal } from '../lib/dates';
 import type { Json } from './database.types';
@@ -178,7 +178,7 @@ export function createSupabaseApi(client: Client): Api {
 
     adminListAccounts: () =>
       guard(async () => {
-        const rows = unwrap(await client.from('profiles').select('id, display_name, email, role, status, created_at'));
+        const rows = unwrap(await client.from('profiles').select('id, display_name, email, role, status, created_at, removed_at'));
         return rows as AdminAccount[];
       }),
 
@@ -216,6 +216,13 @@ export function createSupabaseApi(client: Client): Api {
           throw new ApiError('unexpected', 'bad response');
         }
         return { password: data.password, recorded: data.recorded };
+      }),
+
+    adminRemoveAccount: (userId) =>
+      guard(async () => {
+        const { data, error } = await client.functions.invoke('remove-account', { body: { user_id: userId } });
+        if (error) throw await toFunctionError(error, removeFailureMessage);
+        if (!isRecord(data) || data.removed !== true) throw new ApiError('unexpected', 'bad response');
       }),
 
     adminSetRole: (userId, role: Role) =>
@@ -338,7 +345,13 @@ export function createSupabaseApi(client: Client): Api {
     listUsers: (projectId) =>
       guard(async () => {
         const rows = unwrap(await client.rpc('list_project_members', { p_project_id: projectId }));
-        return rows.map((r): Member => ({ id: r.id, display_name: r.display_name, is_lead: r.is_lead }));
+        return rows.map((r): Member => ({
+          id: r.id,
+          // 已移除的人：名字保留，後面標註，事件上才知道他已不在。
+          display_name: r.is_removed ? `${r.display_name}（已移除）` : r.display_name,
+          is_lead: r.is_lead,
+          is_removed: r.is_removed,
+        }));
       }),
 
     listCategories: () =>

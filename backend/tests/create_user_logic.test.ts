@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generatePassword, parseInput } from '../supabase/functions/create-user/logic.ts';
 import { parseResetInput } from '../supabase/functions/reset-password/logic.ts';
+import { parseRemoveInput } from '../supabase/functions/remove-account/logic.ts';
 
 describe('create-user 輸入檢查', () => {
   it('接受正常的 email，轉小寫並去除前後空白', () => {
@@ -65,6 +66,17 @@ describe('reset-password 輸入檢查', () => {
   it('拒絕不是 uuid、缺欄位、不合格的密碼', () => {
     for (const body of [null, [], 'x', {}, { user_id: 5 }, { user_id: 'abc' }, { user_id: `${id}x` }, { user_id: id, password: '  ' }, { user_id: id, password: 'x'.repeat(73) }, { user_id: id, password: 7 }]) {
       expect(parseResetInput(body), JSON.stringify(body)).toBeNull();
+    }
+  });
+});
+
+describe('remove-account 輸入檢查', () => {
+  const id = '8b34dcdd-9df1-4c10-850a-b3277c653040';
+  it('接受 uuid（大小寫不拘），拒絕其他', () => {
+    expect(parseRemoveInput({ user_id: id })).toEqual({ userId: id });
+    expect(parseRemoveInput({ user_id: id.toUpperCase() })).toEqual({ userId: id });
+    for (const body of [null, [], 'x', {}, { user_id: 5 }, { user_id: 'abc' }, { user_id: `${id}x` }]) {
+      expect(parseRemoveInput(body), JSON.stringify(body)).toBeNull();
     }
   });
 });
