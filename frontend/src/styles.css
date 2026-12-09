@@ -811,3 +811,5 @@ select:focus-visible,
 .assign-action-label { display: inline-flex; align-items: center; gap: 6px; min-width: 110px; font-weight: 600; }
 .assign-action-hint { margin: 0 0 6px; font-size: 0.85em; }
 .lead-badge { padding: 1px 8px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.8em; }
+
+.tag-pill-assigned { background: color-mix(in srgb, var(--primary) 14%, #fff); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 35%, #fff); }

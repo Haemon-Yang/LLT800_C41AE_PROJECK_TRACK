@@ -179,7 +179,7 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
       );
     }
     // 「我的工作」只看自己，人員篩選不適用。
-    const visibleEvents = view === 'mine' ? filteredEvents.filter((e) => e.user_id === data.me.id) : filteredEvents;
+    const visibleEvents = view === 'mine' ? filteredEvents.filter((e) => e.user_id === data.me.id || e.assignee_id === data.me.id) : filteredEvents;
     if (visibleEvents.length === 0) {
       return <EmptyState canClear={!isDefaultFilters(filters, today)} onClear={clearFilters} />;
     }
