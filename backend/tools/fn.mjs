@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-process.loadEnvFile(fileURLToPath(new URL('../../.env', import.meta.url)));
+process.loadEnvFile(fileURLToPath(new URL(`../../${/^\.env(\.[\w-]+)?$/.test(process.env.ENV_FILE ?? '') ? process.env.ENV_FILE : '.env'}`, import.meta.url)));  // ENV_FILE=.env.prod 可改讀別的環境檔（只接受 .env 或 .env.<名稱>）
 const token = process.env.SUPABASE_ACCESS_TOKEN;
 const projectUrl = process.env.SUPABASE_URL ?? '';
 if (!token) {

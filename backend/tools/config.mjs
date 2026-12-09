@@ -37,7 +37,7 @@ export function validate(settings) {
 }
 
 async function main() {
-  process.loadEnvFile(fileURLToPath(new URL('../../.env', import.meta.url)));
+  process.loadEnvFile(fileURLToPath(new URL(`../../${/^\.env(\.[\w-]+)?$/.test(process.env.ENV_FILE ?? '') ? process.env.ENV_FILE : '.env'}`, import.meta.url)));  // ENV_FILE=.env.prod 可改讀別的環境檔（只接受 .env 或 .env.<名稱>）
   const url = process.env.SUPABASE_DIRECT_CONNECTION_STRING;
   if (!url) {
     console.error('SUPABASE_DIRECT_CONNECTION_STRING 未設定（見 .env.example）');
