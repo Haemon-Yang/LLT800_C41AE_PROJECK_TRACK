@@ -137,11 +137,17 @@ export function AssignGraph({ assigners, assignees, edges, nameOf, focus, onTogg
             </button>
           );
         })}
-        {right.map((node) => (
-          <span key={node.id} className="graph-arrow" style={{ top: centerY(rightIndex.get(node.id) ?? 0) }}>
-            <Icon name="expand" size={18} />
-          </span>
-        ))}
+        {edges.map((edge) => {
+          const size = Math.min(3 + edge.count * 2, 16) + 10;
+          return (
+            <span
+              key={`head-${edge.assigner}-${edge.assignee}`}
+              className={`graph-head${edge.overdue > 0 ? ' has-overdue' : ''}${edgeActive(edge) ? '' : ' is-dimmed'}`}
+              style={{ top: centerY(rightIndex.get(edge.assignee) ?? 0), width: size, height: size }}
+              aria-hidden="true"
+            />
+          );
+        })}
       </div>
       <div className="graph-col graph-col-right">
         {right.map((node) => (

@@ -198,10 +198,7 @@ export function AssignView({ items, users, today, meId, canAssign, onAssign, onC
         </ul>
       </Block>
 
-      <Block
-        title="指派關係圖"
-        subtitle="左邊是指派人，右邊是被指派人；連線越粗筆數越多。點人或連線可多選，下方只看選到的；再點一次取消"
-      >
+      <Block title="指派關係圖">
         {graph.edges.length === 0 ? (
           <p className="muted assign-empty">這個條件下沒有事項。</p>
         ) : (
