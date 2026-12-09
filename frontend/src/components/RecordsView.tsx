@@ -5,6 +5,7 @@ import { eventAccess } from '../lib/assignments';
 import { categoryLabel, draftToInput, emptyDraft, eventToDraft, type EventDraft } from '../lib/draft';
 import { downloadTextFile } from '../lib/download';
 import {
+  eventsToExportRows,
   eventsToImportRows,
   exportCsv,
   exportJson,
@@ -154,7 +155,7 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
   }
 
   function exportAs(format: 'csv' | 'json') {
-    const rows = eventsToImportRows(exportable, ctx.categoriesById, ctx.tagsById);
+    const rows = eventsToExportRows(exportable, ctx.categoriesById, ctx.tagsById, ctx.usersById);
     const stamp = ctx.today;
     if (format === 'csv') downloadTextFile(`project_board_${stamp}.csv`, exportCsv(rows), 'text/csv');
     else downloadTextFile(`project_board_${stamp}.json`, exportJson(rows, new Date().toISOString()), 'application/json');
@@ -164,7 +165,7 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
     <>
       <Block title="匯入與匯出">
       <div className="toolbar">
-        <span className="muted">匯出範圍：目前篩選下 project 的全部事件（{exportable.length} 筆，含別人的）</span>
+        <span className="muted">匯出：目前篩選下的全部事件，含別人的（{exportable.length} 筆）</span>
         <button type="button" className="button" onClick={() => exportAs('csv')} disabled={exportable.length === 0}>
           <Icon name="download" size={16} />
           匯出 CSV

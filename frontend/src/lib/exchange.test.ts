@@ -7,7 +7,7 @@ import {
   parseImportFile,
   parseJsonImport,
 } from './exchange';
-import type { ImportRow } from '../types';
+import type { ExportRow, ImportRow } from '../types';
 
 const TODAY = '2026-12-04';
 
@@ -16,15 +16,17 @@ const rows: ImportRow[] = [
   { event_date: '2026-11-30', what: '無類別', result: '', motivation: '原因', category: '', tags: [], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
 ];
 
+const exportRows: ExportRow[] = rows.map((r, i) => ({ ...r, owner: i === 0 ? 'bot1' : 'Haemon', assignee: i === 0 ? 'bot2' : '' }));
+
 describe('export and re-import', () => {
   it('round-trips through CSV', () => {
-    const result = parseCsvImport(exportCsv(rows), TODAY);
+    const result = parseCsvImport(exportCsv(exportRows), TODAY);
     expect(result.errors).toEqual([]);
     expect(result.rows).toEqual(rows);
   });
 
   it('round-trips through JSON', () => {
-    const result = parseJsonImport(exportJson(rows, '2026-12-04T00:00:00Z'), TODAY);
+    const result = parseJsonImport(exportJson(exportRows, '2026-12-04T00:00:00Z'), TODAY);
     expect(result.errors).toEqual([]);
     expect(result.rows).toEqual(rows);
   });
@@ -66,7 +68,7 @@ describe('parseCsvImport', () => {
 
 describe('parseJsonImport', () => {
   it('rejects unknown schema_version without guessing', () => {
-    const result = parseJsonImport(JSON.stringify({ schema_version: 3, events: [] }), TODAY);
+    const result = parseJsonImport(JSON.stringify({ schema_version: 4, events: [] }), TODAY);
     expect(result.rows).toEqual([]);
     expect(result.errors[0]).toMatchObject({ row: 0 });
   });
@@ -100,7 +102,7 @@ describe('parseJsonImport', () => {
 describe('parseImportFile and countDuplicates', () => {
   it('chooses a parser by extension and refuses others', () => {
     expect(parseImportFile('x.txt', '', TODAY).errors[0]?.row).toBe(0);
-    expect(parseImportFile('x.JSON', exportJson(rows, ''), TODAY).rows).toEqual(rows);
+    expect(parseImportFile('x.JSON', exportJson(exportRows, ''), TODAY).rows).toEqual(rows);
   });
 
   it('counts duplicates inside the file and against existing events', () => {
@@ -122,9 +124,9 @@ describe('schema version 2 fields', () => {
   });
 
   it('keeps links with and without titles through CSV and JSON', () => {
-    const csv = parseCsvImport(exportCsv(rows), TODAY);
+    const csv = parseCsvImport(exportCsv(exportRows), TODAY);
     expect(csv.rows[0]?.links).toEqual(rows[0]?.links);
-    const json = parseJsonImport(exportJson(rows, ''), TODAY);
+    const json = parseJsonImport(exportJson(exportRows, ''), TODAY);
     expect(json.rows[0]?.links).toEqual(rows[0]?.links);
   });
 
@@ -154,5 +156,40 @@ describe('schema version 2 fields', () => {
     const result = parseCsvImport(`${header}
 2026-12-01,x,,,,,,oops,,`, TODAY);
     expect(result.errors[0]).toMatchObject({ row: 2 });
+  });
+});
+
+describe('schema version 3 (owner and assignee, read only)', () => {
+  it('exports who owns and who was assigned, in the last two CSV columns', () => {
+    const lines = exportCsv(exportRows).replace(/^﻿/, '').split('\r\n');
+    expect(lines[0]).toBe('event_date,what,result,motivation,category,tags,due_date,status_basic,status_agile,links,owner,assignee');
+    expect(lines[1]?.endsWith(',bot1,bot2')).toBe(true);
+    const json = JSON.parse(exportJson(exportRows, '')) as { schema_version: number; events: ExportRow[] };
+    expect(json.schema_version).toBe(3);
+    expect(json.events[0]).toMatchObject({ owner: 'bot1', assignee: 'bot2' });
+  });
+
+  it('ignores owner and assignee on import: rows never carry them', () => {
+    const result = parseCsvImport(exportCsv(exportRows), TODAY);
+    expect(result.rows.every((r) => !('owner' in r) && !('assignee' in r))).toBe(true);
+  });
+});
+
+describe('error messages say what is actually wrong', () => {
+  it('names a duplicated or unknown CSV header column', () => {
+    const text = 'event_date,what,result,motivation,category,tags,what\n2026-12-01,a,b,c,,,x';
+    const message = parseCsvImport(text, TODAY).errors[0]?.message ?? '';
+    expect(message).toContain('重複');
+    expect(message).toContain('what');
+    const unknown = parseCsvImport('event_date,what,result,motivation,category,tags,foo\n', TODAY).errors[0]?.message ?? '';
+    expect(unknown).toContain('不認得');
+    expect(unknown).toContain('foo');
+  });
+
+  it('points at the line of a JSON syntax error', () => {
+    const text = '{\n  "schema_version": 1,\n  "events": [],\n}';
+    const message = parseJsonImport(text, TODAY).errors[0]?.message ?? '';
+    expect(message).toContain('JSON 語法錯誤');
+    expect(message).toMatch(/第 \d+ 行/);
   });
 });

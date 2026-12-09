@@ -5,7 +5,7 @@ import { SCHEMA_VERSION, SUPPORTED_SCHEMA_VERSIONS } from '../config';
 import { parseCsv, toCsv } from './csv';
 import { categoryLabel, linksToText, parseLinksText } from './draft';
 import { validateEventFields } from './validation';
-import type { AgileStatus, BasicStatus, Category, DateString, EventLink, EventRecord, ImportRow, RowError, Tag } from '../types';
+import type { AgileStatus, BasicStatus, Category, DateString, EventLink, EventRecord, ExportRow, ImportRow, RowError, Tag } from '../types';
 
 /** 版本 2 的欄位。版本 1（沒有後四個）的檔案照舊可匯入。 */
 export const IMPORT_FIELDS = [
@@ -20,6 +20,9 @@ export const IMPORT_FIELDS = [
   'status_agile',
   'links',
 ] as const;
+/** 版本 3 匯出多的兩欄：只供閱讀，匯入時忽略。 */
+export const EXPORT_ONLY_FIELDS = ['owner', 'assignee'] as const;
+export const EXPORT_FIELDS = [...IMPORT_FIELDS, ...EXPORT_ONLY_FIELDS] as const;
 const LEGACY_FIELDS = IMPORT_FIELDS.slice(0, 6);
 const BASIC_VALUES: readonly string[] = ['todo', 'doing', 'done'];
 const AGILE_VALUES: readonly string[] = ['new', 'active', 'resolved', 'closed'];
@@ -62,12 +65,25 @@ export function eventsToImportRows(
   }));
 }
 
-export function exportJson(rows: readonly ImportRow[], exportedAt: string): string {
+export function eventsToExportRows(
+  events: readonly EventRecord[],
+  categoriesById: ReadonlyMap<string, Category>,
+  tagsById: ReadonlyMap<string, Tag>,
+  usersById: ReadonlyMap<string, { display_name: string }>,
+): ExportRow[] {
+  const nameOf = (id: string | null): string => (id === null ? '' : (usersById.get(id)?.display_name ?? '未知使用者'));
+  return eventsToImportRows(events, categoriesById, tagsById).map((row, index) => {
+    const event = events[index];
+    return { ...row, owner: nameOf(event?.user_id ?? null), assignee: nameOf(event?.assignee_id ?? null) };
+  });
+}
+
+export function exportJson(rows: readonly ExportRow[], exportedAt: string): string {
   return JSON.stringify({ schema_version: SCHEMA_VERSION, exported_at: exportedAt, events: rows }, null, 2);
 }
 
 /** 開頭加 BOM，Excel 才會用 UTF-8 開啟；匯入時 BOM 會被去掉。 */
-export function exportCsv(rows: readonly ImportRow[]): string {
+export function exportCsv(rows: readonly ExportRow[]): string {
   // 連結一行一個「標題 | 網址」（與表單相同），放在引號包起來的儲存格內。
   const body = rows.map((r) => [
     r.event_date,
@@ -80,8 +96,10 @@ export function exportCsv(rows: readonly ImportRow[]): string {
     r.status_basic,
     r.status_agile,
     linksToText(r.links),
+    r.owner,
+    r.assignee,
   ]);
-  return `﻿${toCsv([[...IMPORT_FIELDS], ...body])}`;
+  return `﻿${toCsv([[...EXPORT_FIELDS], ...body])}`;
 }
 
 /** 逐列檢查欄位內容，回傳錯誤訊息。 */
@@ -147,12 +165,24 @@ function readLinks(value: unknown, errors: string[]): EventLink[] {
   return links;
 }
 
+/** 把 JSON.parse 的錯誤換成使用者看得懂的位置與常見原因。 */
+function jsonSyntaxMessage(text: string, error: unknown): string {
+  const raw = error instanceof Error ? error.message : '';
+  const lineColumn = /line (\d+) column (\d+)/.exec(raw);
+  const position = /position (\d+)/.exec(raw);
+  let line: number | null = null;
+  if (lineColumn) line = Number(lineColumn[1]);
+  else if (position) line = text.slice(0, Number(position[1])).split('\n').length;
+  const where = line === null ? '' : `第 ${line} 行附近：`;
+  return `${where}JSON 語法錯誤（常見原因：最後一項後面多了逗號，或少了引號、括號）`;
+}
+
 export function parseJsonImport(text: string, today: DateString): ParseResult {
   let data: unknown;
   try {
     data = JSON.parse(text);
-  } catch {
-    return rejected([{ row: 0, message: '不是有效的 JSON' }]);
+  } catch (error) {
+    return rejected([{ row: 0, message: jsonSyntaxMessage(text, error) }]);
   }
   if (!isRecord(data)) return rejected([{ row: 0, message: '最外層必須是物件' }]);
   if (typeof data.schema_version !== 'number' || !SUPPORTED_SCHEMA_VERSIONS.includes(data.schema_version)) {
@@ -168,7 +198,7 @@ export function parseJsonImport(text: string, today: DateString): ParseResult {
       errors.push({ row, message: '必須是物件' });
       return;
     }
-    const unknownKeys = Object.keys(item).filter((key) => !(IMPORT_FIELDS as readonly string[]).includes(key));
+    const unknownKeys = Object.keys(item).filter((key) => !(EXPORT_FIELDS as readonly string[]).includes(key));
     if (unknownKeys.length > 0) {
       errors.push({ row, message: `不可包含欄位：${unknownKeys.join('、')}` });
       return;
@@ -208,12 +238,12 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
   }
   const header = records[0];
   if (header === undefined) return rejected([{ row: 0, message: '檔案是空的' }]);
-  const headerText = header.map((h) => h.trim()).join(',');
-  const legacy = headerText === LEGACY_FIELDS.join(',');
-  if (!legacy && headerText !== IMPORT_FIELDS.join(',')) {
-    return rejected([{ row: 1, message: `標頭必須是：${IMPORT_FIELDS.join(',')}（舊版只有前 ${LEGACY_FIELDS.length} 欄也可以）` }]);
-  }
-  const columns = legacy ? LEGACY_FIELDS.length : IMPORT_FIELDS.length;
+  const names = header.map((h) => h.trim());
+  const headerText = names.join(',');
+  const layouts = [LEGACY_FIELDS, IMPORT_FIELDS, EXPORT_FIELDS] as const;
+  const layout = layouts.find((fields) => fields.join(',') === headerText);
+  if (!layout) return rejected([{ row: 1, message: describeBadHeader(names) }]);
+  const columns = layout.length;
 
   const rows: ImportRow[] = [];
   const errors: RowError[] = [];
@@ -247,6 +277,20 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
     rows.push(parsed);
   });
   return errors.length > 0 ? rejected(errors) : { rows, errors: [] };
+}
+
+/** 標頭不對時，說出實際哪裡不對，而不是整串貼出正確標頭。 */
+function describeBadHeader(names: readonly string[]): string {
+  const known = EXPORT_FIELDS as readonly string[];
+  const duplicated = names.filter((n, i) => names.indexOf(n) !== i);
+  const unknown = names.filter((n) => !known.includes(n));
+  const missing = LEGACY_FIELDS.filter((f) => !names.includes(f));
+  const problems: string[] = [];
+  if (duplicated.length > 0) problems.push(`標頭有重複的欄位：${[...new Set(duplicated)].join('、')}`);
+  if (unknown.length > 0) problems.push(`標頭有不認得的欄位：${unknown.map((n) => n || '（空白）').join('、')}`);
+  if (missing.length > 0) problems.push(`標頭缺少欄位：${missing.join('、')}`);
+  if (problems.length === 0) problems.push('標頭欄位的順序不對');
+  return `${problems.join('；')}。請以匯出的 CSV 當範本`;
 }
 
 /** 依副檔名決定格式。 */

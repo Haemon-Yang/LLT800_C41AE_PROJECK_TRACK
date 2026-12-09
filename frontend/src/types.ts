@@ -152,6 +152,12 @@ export interface ImportRow {
   links: EventLink[];
 }
 
+/** 匯出用：多了擁有者與被指派人的顯示名稱（只供閱讀，匯入時忽略，事件一律歸給匯入者）。 */
+export interface ExportRow extends ImportRow {
+  owner: string;
+  assignee: string;
+}
+
 export interface ImportResult {
   created: number;
   skipped_duplicates: number;
