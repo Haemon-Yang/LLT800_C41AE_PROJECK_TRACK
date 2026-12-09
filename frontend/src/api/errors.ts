@@ -45,6 +45,7 @@ export const VALIDATION_MESSAGES: Readonly<Record<string, string>> = {
   wrong_type: '欄位型別錯誤',
   too_many_rows: '單次匯入筆數超過上限',
   import_invalid: '匯入內容有錯誤，整批未寫入',
+  project_not_empty: '這個 project 已經有事件，不能刪除。可以改用「封存」。',
 };
 
 export function validationMessage(key: string): string {

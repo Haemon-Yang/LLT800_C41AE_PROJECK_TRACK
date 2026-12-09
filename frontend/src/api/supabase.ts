@@ -15,6 +15,7 @@ import type {
   EventRow,
   AdminAccount,
   AuditEntry,
+  AdminProject,
   Category,
   CategoryInput,
   Role,
@@ -233,8 +234,20 @@ export function createSupabaseApi(client: Client): Api {
 
     adminListProjects: () =>
       guard(async () => {
-        const rows = unwrap(await client.from('projects').select('id, name').order('name'));
-        return rows.map((p): Project => ({ id: p.id, name: p.name }));
+        const rows = unwrap(await client.from('projects').select('id, name, archived_at').order('name'));
+        return rows.map((p): AdminProject => ({ id: p.id, name: p.name, archived: p.archived_at !== null }));
+      }),
+
+    adminSetProjectArchived: (projectId, archived) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_set_project_archived', { p_project_id: projectId, p_archived: archived });
+        if (error) throw toApiError(error);
+      }),
+
+    adminDeleteProject: (projectId) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_delete_project', { p_project_id: projectId });
+        if (error) throw toApiError(error);
       }),
 
     adminCreateProject: (name) =>
@@ -319,11 +332,12 @@ export function createSupabaseApi(client: Client): Api {
       guard(async () => {
         const id = await currentUserId();
         const rows = unwrap(
-          await client.from('project_members').select('projects(id, name)').eq('user_id', id),
+          await client.from('project_members').select('projects(id, name, archived_at)').eq('user_id', id),
         );
         const projects: Project[] = rows.flatMap((row) => {
           const p = row.projects;
-          return p && !Array.isArray(p) ? [{ id: p.id, name: p.name }] : [];
+          // 已封存的 project 不列出（管理者的 RLS 看得到它，所以要在這裡排除）。
+          return p && !Array.isArray(p) && p.archived_at === null ? [{ id: p.id, name: p.name }] : [];
         });
         return projects.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
       }),

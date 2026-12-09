@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "created_at": string,"id": string,"name": string
+                    "archived_at": string | null,"created_at": string,"id": string,"name": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"name": string
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"name": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"id"?: string,"name"?: string
                   }
                   Relationships: [
                     
@@ -236,6 +236,9 @@ isOneToOne: false
 "admin_create_project":
 { Args: { "p_name": string }; Returns: string
                            },
+"admin_delete_project":
+{ Args: { "p_project_id": string }; Returns: undefined
+                           },
 "admin_finalize_created_account":
 { Args: { "p_user_id": string }; Returns: undefined
                            },
@@ -250,6 +253,9 @@ isOneToOne: false
                            },
 "admin_set_account_status":
 { Args: { "p_status": string,"p_user_id": string }; Returns: undefined
+                           },
+"admin_set_project_archived":
+{ Args: { "p_archived": boolean,"p_project_id": string }; Returns: undefined
                            },
 "admin_set_project_lead":
 { Args: { "p_is_lead": boolean,"p_project_id": string,"p_user_id": string }; Returns: undefined

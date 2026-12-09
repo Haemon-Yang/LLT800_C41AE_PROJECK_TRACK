@@ -655,6 +655,27 @@ select:focus-visible,
 
 .tag-add, .tag-edit { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
 .tag-add input, .tag-edit input { flex: 1; min-width: 0; }
+/* 管理視窗裡的輸入框與下拉選單：和事件表單同一套外觀（圓角、邊框、自訂箭頭），不用瀏覽器預設樣式。 */
+.tag-add input:not([type='color']):not([type='checkbox']):not([type='radio']), .tag-edit input:not([type='color']):not([type='checkbox']):not([type='radio']),
+.tag-add select, .tag-edit select, select.auth-input {
+  box-sizing: border-box;
+  padding: 6px 10px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: #fff;
+  color: var(--ink);
+}
+.tag-add select, .tag-edit select, select.auth-input {
+  appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.tag-add select { min-width: 200px; }
+.project-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 16px; }
 .tag-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; max-height: 45vh; overflow: auto; }
 .tag-list li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .tag-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }

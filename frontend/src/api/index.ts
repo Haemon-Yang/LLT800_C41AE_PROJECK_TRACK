@@ -10,6 +10,7 @@ import type {
   CreatedAccount,
   PasswordReset,
   Role,
+  AdminProject,
   Category,
   EventInput,
   EventQuery,
@@ -85,8 +86,12 @@ export interface Api {
   /** 匿名化移除：刪除登入身分，名字與事件保留。只有已停用的帳號能移除。 */
   adminRemoveAccount(userId: string): Promise<void>;
   /** 全部 project（不只自己所屬的）。 */
-  adminListProjects(): Promise<Project[]>;
+  adminListProjects(): Promise<AdminProject[]>;
   adminCreateProject(name: string): Promise<string>;
+  /** 封存或還原：封存後成員讀不到也寫不進，資料保留。 */
+  adminSetProjectArchived(projectId: string, archived: boolean): Promise<void>;
+  /** 刪除沒有任何事件的 project（連同成員關係、類別、tag）；有事件時丟出 validation（project_not_empty）。 */
+  adminDeleteProject(projectId: string): Promise<void>;
   adminListProjectMembers(projectId: string): Promise<string[]>;
   adminAddProjectMember(projectId: string, userId: string): Promise<void>;
   adminRemoveProjectMember(projectId: string, userId: string): Promise<void>;
@@ -141,6 +146,8 @@ export const api: Api = {
   adminRemoveAccount: (userId) => impl().adminRemoveAccount(userId),
   adminListProjects: () => impl().adminListProjects(),
   adminCreateProject: (name) => impl().adminCreateProject(name),
+  adminSetProjectArchived: (projectId, archived) => impl().adminSetProjectArchived(projectId, archived),
+  adminDeleteProject: (projectId) => impl().adminDeleteProject(projectId),
   adminListProjectMembers: (projectId) => impl().adminListProjectMembers(projectId),
   adminAddProjectMember: (projectId, userId) => impl().adminAddProjectMember(projectId, userId),
   adminRemoveProjectMember: (projectId, userId) => impl().adminRemoveProjectMember(projectId, userId),

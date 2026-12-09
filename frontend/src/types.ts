@@ -29,6 +29,11 @@ export interface Project {
   name: string;
 }
 
+/** 管理者看到的 project：多一個是否已封存（封存的 project 不出現在任何人的清單，資料保留）。 */
+export interface AdminProject extends Project {
+  archived: boolean;
+}
+
 export interface Category {
   id: string;
   name: string;

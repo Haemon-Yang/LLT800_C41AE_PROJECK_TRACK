@@ -95,6 +95,12 @@ export function describeAudit(entry: AuditEntry, names: AuditNames): string {
       return `${who} 變更了帳號「${target(names.profile)}」的狀態`;
     case 'project.create':
       return `${who} 建立了 project「${target(names.project)}」`;
+    case 'project.archive':
+      return `${who} 封存了 project「${target(names.project)}」`;
+    case 'project.restore':
+      return `${who} 還原了 project「${target(names.project)}」`;
+    case 'project.delete':
+      return `${who} 刪除了 project「${str(detail.name) ?? UNKNOWN}」`;
     case 'project.member_add':
     case 'project.member_remove': {
       const member = str(detail.user_id);

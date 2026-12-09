@@ -83,6 +83,12 @@ describe('describeAudit', () => {
     // 搬成 per-project 之前的舊紀錄沒有 project_id
     expect(describeAudit(entry('category.update', { is_active: true, was_active: false }, 'c'), names)).toBe('Alice 修改了固定類別（已啟用）');
   });
+  it('project 封存、還原、刪除', () => {
+    expect(describeAudit(entry('project.archive', {}, 'p'), names)).toBe('Alice 封存了 project「Alpha」');
+    expect(describeAudit(entry('project.restore', {}, 'p'), names)).toBe('Alice 還原了 project「Alpha」');
+    // 刪除後 project 已不存在，名稱記在稽核 detail
+    expect(describeAudit(entry('project.delete', { name: 'Gone' }, 'zz'), names)).toBe('Alice 刪除了 project「Gone」');
+  });
   it('事件只說做了什麼，不含內容', () => {
     const text = describeAudit(entry('event.update', { what: '機密內容' }, 'e1'), names);
     expect(text).toBe('Alice 修改了一筆事件（內容不記在這裡）');
