@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { userMessage } from '../../api/errors';
+import { formatDateTime } from '../../lib/format';
 import { accountActions, ROLE_LABELS, sortAccounts, STATUS_LABELS } from '../../lib/admin';
 import type { AdminAccount, Role } from '../../types';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -15,6 +16,7 @@ import { useAdminAction } from './useAdminAction';
 
 type Pending =
   | { kind: 'disable'; account: AdminAccount }
+  | { kind: 'remove'; account: AdminAccount }
   | { kind: 'role'; account: AdminAccount; to: Role }
   | null;
 
@@ -24,7 +26,12 @@ export function AdminAccounts({ meId }: { meId: string }) {
   const [pending, setPending] = useState<Pending>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminAccount | null>(null);
-  const accounts = useMemo(() => sortAccounts(load.data ?? []), [load.data]);
+  const accounts = useMemo(() => sortAccounts((load.data ?? []).filter((a) => a.removed_at === null)), [load.data]);
+  // 已移除的帳號不在上面的清單，另外記錄在本頁下方，新的在前。
+  const removed = useMemo(
+    () => (load.data ?? []).filter((a) => a.removed_at !== null).sort((a, b) => (b.removed_at ?? '').localeCompare(a.removed_at ?? '')),
+    [load.data],
+  );
 
   if (load.status === 'error') return <ErrorState message={userMessage(load.error)} onRetry={load.reload} />;
   if (!load.data) return <Skeleton />;
@@ -33,7 +40,7 @@ export function AdminAccounts({ meId }: { meId: string }) {
 
   return (
     <div>
-      <div className="button-row">
+      <div className="admin-toolbar">
         <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
           建立帳號
         </button>
@@ -72,7 +79,8 @@ export function AdminAccounts({ meId }: { meId: string }) {
                 <td>
                   <span className={`status-badge status-${account.status}`}>{STATUS_LABELS[account.status]}</span>
                 </td>
-                <td className="admin-actions">
+                <td>
+                  <div className="admin-actions">
                   {actions.approve && (
                     <button type="button" className="button button-primary" disabled={busy} onClick={() => void run(() => api.adminSetAccountStatus(account.id, 'approved'))}>
                       核准
@@ -93,17 +101,50 @@ export function AdminAccounts({ meId }: { meId: string }) {
                       重設密碼
                     </button>
                   )}
+                  {actions.remove && (
+                    <button type="button" className="button button-danger" disabled={busy} onClick={() => setPending({ kind: 'remove', account })}>
+                      移除
+                    </button>
+                  )}
                   {actions.disable && (
                     <button type="button" className="button button-danger" disabled={busy} onClick={() => setPending({ kind: 'disable', account })}>
                       {account.status === 'pending' ? '拒絕' : '停用'}
                     </button>
                   )}
+                  </div>
                 </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+
+      <section className="admin-removed" aria-label="已移除的帳號">
+        <h3>已移除的帳號</h3>
+        {removed.length === 0 ? (
+          <p className="muted">還沒有移除過帳號。</p>
+        ) : (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">顯示名稱</th>
+                <th scope="col">角色</th>
+                <th scope="col">移除時間</th>
+              </tr>
+            </thead>
+            <tbody>
+              {removed.map((account) => (
+                <tr key={account.id}>
+                  <td className="plain-text">{account.display_name}</td>
+                  <td>{ROLE_LABELS[account.role]}</td>
+                  <td>{account.removed_at ? formatDateTime(account.removed_at) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="muted">移除後 email 與登入身分已刪除；他的事件、修改歷史與稽核紀錄仍保留。</p>
+      </section>
 
       {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(null)} onDone={load.reload} />}
       {creating && <CreateAccountDialog onClose={() => setCreating(false)} onCreated={load.reload} />}
@@ -118,6 +159,20 @@ export function AdminAccounts({ meId }: { meId: string }) {
             const target = pending.account;
             setPending(null);
             void run(() => api.adminSetAccountStatus(target.id, 'disabled'));
+          }}
+        />
+      )}
+      {pending?.kind === 'remove' && (
+        <ConfirmDialog
+          title="移除帳號"
+          message={`「${pending.account.display_name}」的登入身分會被永久刪除，email 清除，並移出所有 project，無法還原。他做過的事件、修改歷史與稽核紀錄都會保留，名字仍會顯示在事件上。`}
+          confirmLabel="移除"
+          danger
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            const target = pending.account;
+            setPending(null);
+            void run(() => api.adminRemoveAccount(target.id));
           }}
         />
       )}

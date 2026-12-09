@@ -719,6 +719,7 @@ select:focus-visible,
 .tab-panel { min-height: 240px; max-height: 60vh; overflow: auto; }
 .admin-table { width: 100%; border-collapse: collapse; }
 .admin-table th, .admin-table td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.admin-table th { text-align: center; }
 .admin-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .status-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; background: var(--surface-muted); }
 .status-pending { background: #fdf0d8; }
@@ -826,3 +827,8 @@ select:focus-visible,
 .entry .assigned-meta { margin: 10px 0 14px; line-height: 1.5; }
 .entry .assigned-status { gap: 12px; }
 .status-pair { display: inline-flex; gap: 8px; align-items: center; }
+
+/* 帳號管理：建立帳號按鈕與表格之間留出空間；已移除帳號的記錄區 */
+.admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.admin-removed { margin-top: 28px; }
+.admin-removed h3 { margin: 0 0 8px; font-size: 15px; }
