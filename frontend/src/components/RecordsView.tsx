@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { userMessage } from '../api/errors';
+import { eventAccess } from '../lib/assignments';
 import { categoryLabel, draftToInput, emptyDraft, eventToDraft, type EventDraft } from '../lib/draft';
 import { downloadTextFile } from '../lib/download';
 import {
@@ -14,18 +15,21 @@ import { validateEventFields } from '../lib/validation';
 import { Block } from './Block';
 import { ConfirmDialog, deleteMessage } from './ConfirmDialog';
 import { Icon } from './Icon';
+import { StatusPair } from './StatusBadge';
 import { ImportDialog } from './ImportDialog';
 import type { PanelContext } from './EventPanel';
 import type { EventRecord } from '../types';
 
-type SortKey = 'event_date' | 'user' | 'what' | 'result' | 'motivation' | 'category' | 'tags';
+type SortKey = 'event_date' | 'due_date' | 'status_basic' | 'user' | 'what' | 'result' | 'motivation' | 'category' | 'tags';
 interface Sort {
   key: SortKey;
   direction: 'asc' | 'desc';
 }
 
 const COLUMNS: readonly { key: SortKey; label: string }[] = [
-  { key: 'event_date', label: '日期' },
+  { key: 'event_date', label: '開始日' },
+  { key: 'due_date', label: '期限' },
+  { key: 'status_basic', label: '狀態' },
   { key: 'user', label: '人員' },
   { key: 'what', label: '做了什麼' },
   { key: 'result', label: '成果' },
@@ -70,6 +74,8 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
           return categoryLabel(event, ctx.categoriesById) ?? '';
         case 'tags':
           return event.tag_ids.flatMap((id) => ctx.tagsById.get(id)?.name ?? []).join(',');
+        case 'due_date':
+          return event.due_date ?? '9999-99-99';
         default:
           return event[key];
       }
@@ -80,7 +86,8 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
     );
   }, [events, sort, ctx.usersById, ctx.categoriesById, ctx.tagsById]);
 
-  const ownExportable = events.filter((e) => e.user_id === ctx.me.id && e.deleted_at === null);
+  // 匯出：目前篩選下 project 的全部事件（任何已核准成員都可匯出別人的）；匯入仍只寫自己的。
+  const exportable = events.filter((e) => e.deleted_at === null);
   const allOwnRows = useMemo(
     () =>
       eventsToImportRows(
@@ -147,7 +154,7 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
   }
 
   function exportAs(format: 'csv' | 'json') {
-    const rows = eventsToImportRows(ownExportable, ctx.categoriesById, ctx.tagsById);
+    const rows = eventsToImportRows(exportable, ctx.categoriesById, ctx.tagsById);
     const stamp = ctx.today;
     if (format === 'csv') downloadTextFile(`project_board_${stamp}.csv`, exportCsv(rows), 'text/csv');
     else downloadTextFile(`project_board_${stamp}.json`, exportJson(rows, new Date().toISOString()), 'application/json');
@@ -157,12 +164,12 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
     <>
       <Block title="匯入與匯出">
       <div className="toolbar">
-        <span className="muted">匯出範圍：目前篩選下自己的事件（{ownExportable.length} 筆）</span>
-        <button type="button" className="button" onClick={() => exportAs('csv')} disabled={ownExportable.length === 0}>
+        <span className="muted">匯出範圍：目前篩選下 project 的全部事件（{exportable.length} 筆，含別人的）</span>
+        <button type="button" className="button" onClick={() => exportAs('csv')} disabled={exportable.length === 0}>
           <Icon name="download" size={16} />
           匯出 CSV
         </button>
-        <button type="button" className="button" onClick={() => exportAs('json')} disabled={ownExportable.length === 0}>
+        <button type="button" className="button" onClick={() => exportAs('json')} disabled={exportable.length === 0}>
           <Icon name="download" size={16} />
           匯出 JSON
         </button>
@@ -249,11 +256,15 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
                   />
                 );
               }
-              const isMine = event.user_id === ctx.me.id;
+              const access = eventAccess(event, ctx.me.id);
               const isDeleted = event.deleted_at !== null;
               return (
                 <tr key={event.id} className={isDeleted ? 'row-deleted' : undefined}>
                   <td>{event.event_date}</td>
+                  <td>{event.due_date ?? <span className="muted">—</span>}</td>
+                  <td>
+                    <StatusPair basic={event.status_basic} agile={event.status_agile} />
+                  </td>
                   <td>{ctx.usersById.get(event.user_id)?.display_name ?? ''}</td>
                   <td className="plain-text cell-clamp">{event.what}</td>
                   <td className="plain-text cell-clamp">{event.result}</td>
@@ -264,12 +275,12 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
                     <button type="button" className="icon-button" aria-label={`查看詳細：${event.event_date}`} title="詳細與修改歷史" onClick={() => onOpen(event.id)}>
                       <Icon name="detail" size={18} />
                     </button>
-                    {isMine && !isDeleted && (
+                    {access.content && !isDeleted && (
                       <button type="button" className="icon-button" aria-label={`編輯：${event.event_date}`} title="編輯" onClick={() => startEdit(event)}>
                         <Icon name="edit" size={18} />
                       </button>
                     )}
-                    {isMine && (
+                    {access.manage && (
                       <button
                         type="button"
                         className="icon-button"
@@ -343,7 +354,13 @@ function EditableRow({ draft, categoryListId, error, onChange, onSubmit, actions
     <>
       <tr className="row-editing">
         <td>
-          <input type="date" aria-label="日期" value={draft.event_date} onChange={set('event_date')} onKeyDown={onEnter} />
+          <input type="date" aria-label="開始日" value={draft.event_date} onChange={set('event_date')} onKeyDown={onEnter} />
+        </td>
+        <td>
+          <input type="date" aria-label="期限" min={draft.event_date} value={draft.due_date} onChange={set('due_date')} onKeyDown={onEnter} />
+        </td>
+        <td>
+          <StatusPair basic={draft.status_basic} agile={draft.status_agile} />
         </td>
         <td>{ownerLabel ?? ''}</td>
         <td>

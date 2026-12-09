@@ -21,8 +21,13 @@ export const AUTO_REFRESH_AFTER_MS = 5 * 60 * 1000;
 /** 時間軸上兩個標記的最小像素距離，小於它就合併。 */
 export const MARKER_MIN_GAP_PX = 22;
 
-/** 匯入匯出檔案的格式版本。 */
-export const SCHEMA_VERSION = 1;
+/** 匯出檔案的格式版本。2：加入期限、兩種狀態、連結。 */
+export const SCHEMA_VERSION = 2;
+/** 匯入時認得的版本。1 的檔案沒有新欄位，補預設（無期限、done、closed、無連結）。 */
+export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1, 2];
+
+/** 連結的數量與長度上限，要與資料庫一致。 */
+export const LINK_LIMITS = { max_count: 10, url: 2000, title: 100 } as const;
 
 /** 自行輸入或未分類的事件使用的中性色。 */
 export const NEUTRAL_MARKER_COLOR = '#6b7280';

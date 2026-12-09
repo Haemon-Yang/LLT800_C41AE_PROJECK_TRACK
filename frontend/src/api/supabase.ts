@@ -10,8 +10,9 @@ import type { Api } from '.';
 import { ApiError, createFailureMessage, resetFailureMessage, validationMessage } from './errors';
 import type { Client } from './client';
 import { todayLocal } from '../lib/dates';
-import type { Database, Json } from './database.types';
+import type { Json } from './database.types';
 import type {
+  EventRow,
   AdminAccount,
   AuditEntry,
   Category,
@@ -30,8 +31,6 @@ import type {
   RowError,
   Tag,
 } from '../types';
-
-type Row<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Row'];
 
 interface DbError {
   code?: string;
@@ -244,6 +243,24 @@ export function createSupabaseApi(client: Client): Api {
         return rows.map((r) => r.user_id);
       }),
 
+    adminListProjectLeads: (projectId) =>
+      guard(async () => {
+        const rows = unwrap(
+          await client.from('project_members').select('user_id').eq('project_id', projectId).eq('is_lead', true),
+        );
+        return rows.map((r) => r.user_id);
+      }),
+
+    adminSetProjectLead: (projectId, userId, isLead) =>
+      guard(async () => {
+        const { error } = await client.rpc('admin_set_project_lead', {
+          p_project_id: projectId,
+          p_user_id: userId,
+          p_is_lead: isLead,
+        });
+        if (error) throw toApiError(error);
+      }),
+
     adminAddProjectMember: (projectId, userId) =>
       guard(async () => {
         const { error } = await client.rpc('admin_add_project_member', { p_project_id: projectId, p_user_id: userId });
@@ -321,7 +338,7 @@ export function createSupabaseApi(client: Client): Api {
     listUsers: (projectId) =>
       guard(async () => {
         const rows = unwrap(await client.rpc('list_project_members', { p_project_id: projectId }));
-        return rows.map((r): Member => ({ id: r.id, display_name: r.display_name }));
+        return rows.map((r): Member => ({ id: r.id, display_name: r.display_name, is_lead: r.is_lead }));
       }),
 
     listCategories: () =>
@@ -368,7 +385,7 @@ export function createSupabaseApi(client: Client): Api {
             await request.order('event_date').order('id').range(offset, offset + PAGE_SIZE - 1),
           );
           for (const { event_tags, ...event } of rows) {
-            events.push({ ...(event as Row<'events'>), tag_ids: event_tags.map((t) => t.tag_id) });
+            events.push({ ...(event as unknown as EventRow), tag_ids: event_tags.map((t) => t.tag_id) });
           }
           if (rows.length < PAGE_SIZE) break;
         }
@@ -388,6 +405,10 @@ export function createSupabaseApi(client: Client): Api {
               p_category_id: nullable(input.category_id),
               p_category_custom: nullable(input.category_custom),
               p_tag_names: input.tag_names,
+              p_due_date: nullable(input.due_date),
+              p_status_basic: input.status_basic,
+              p_status_agile: input.status_agile,
+              p_links: input.links as unknown as Json,
               p_today: todayLocal(),
             }),
           ),
@@ -408,9 +429,65 @@ export function createSupabaseApi(client: Client): Api {
               p_category_id: nullable(input.category_id),
               p_category_custom: nullable(input.category_custom),
               p_tag_names: input.tag_names,
+              p_due_date: nullable(input.due_date),
+              p_status_basic: input.status_basic,
+              p_status_agile: input.status_agile,
+              p_links: input.links as unknown as Json,
               p_today: todayLocal(),
             }),
           ),
+        ),
+      ),
+
+    assignEvent: (projectId, assigneeId, input: EventInput) =>
+      guard(async () =>
+        toEventRecord(
+          unwrap(
+            await client.rpc('assign_event', {
+              p_project_id: projectId,
+              p_assignee_id: assigneeId,
+              p_event_date: input.event_date,
+              p_what: input.what,
+              p_result: input.result,
+              p_motivation: input.motivation,
+              p_category_id: nullable(input.category_id),
+              p_category_custom: nullable(input.category_custom),
+              p_tag_names: input.tag_names,
+              p_due_date: nullable(input.due_date),
+              p_status_basic: input.status_basic,
+              p_status_agile: input.status_agile,
+              p_links: input.links as unknown as Json,
+              p_today: todayLocal(),
+            }),
+          ),
+        ),
+      ),
+
+    reassignEvent: (id, expectedRevision, assigneeId) =>
+      guard(async () =>
+        toEventRecord(
+          unwrap(
+            await client.rpc('reassign_event', {
+              p_event_id: id,
+              p_expected_revision: expectedRevision,
+              p_assignee_id: assigneeId,
+              p_today: todayLocal(),
+            }),
+          ),
+        ),
+      ),
+
+    setEventFullControl: (id, expectedRevision, on) =>
+      guard(async () =>
+        toEventRecord(
+          unwrap(await client.rpc('set_event_full_control', { p_event_id: id, p_expected_revision: expectedRevision, p_on: on })),
+        ),
+      ),
+
+    setBasicStatus: (id, expectedRevision, status) =>
+      guard(async () =>
+        toEventRecord(
+          unwrap(await client.rpc('set_basic_status', { p_event_id: id, p_expected_revision: expectedRevision, p_status: status })),
         ),
       ),
 

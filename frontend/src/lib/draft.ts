@@ -1,6 +1,6 @@
 // 表單與表格內編輯共用的草稿：畫面上的文字欄位 <-> API 的 EventInput。純函式。
 
-import type { Category, DateString, EventInput, EventRecord, Tag } from '../types';
+import type { AgileStatus, BasicStatus, Category, DateString, EventInput, EventLink, EventRecord, Tag } from '../types';
 
 export interface EventDraft {
   event_date: DateString;
@@ -11,10 +11,45 @@ export interface EventDraft {
   category_text: string;
   /** tag 欄的文字，以逗號分隔。 */
   tags_text: string;
+  /** 期限，空字串代表沒有期限。 */
+  due_date: string;
+  status_basic: BasicStatus;
+  status_agile: AgileStatus;
+  /** 連結，一行一個：「網址」或「標題 | 網址」。 */
+  links_text: string;
 }
 
+/** 新增事件的預設：記錄已做完的事（Done／Closed）。要記進行中的事，在表單改狀態。 */
 export function emptyDraft(date: DateString): EventDraft {
-  return { event_date: date, what: '', result: '', motivation: '', category_text: '', tags_text: '' };
+  return {
+    event_date: date,
+    what: '',
+    result: '',
+    motivation: '',
+    category_text: '',
+    tags_text: '',
+    due_date: '',
+    status_basic: 'done',
+    status_agile: 'closed',
+    links_text: '',
+  };
+}
+
+export function linksToText(links: readonly EventLink[]): string {
+  return links.map((l) => (l.title === '' ? l.url : `${l.title} | ${l.url}`)).join('\n');
+}
+
+/** 一行一個連結；「標題 | 網址」以最後一個「 | 」分開，其餘當標題。空行略過。 */
+export function parseLinksText(text: string): EventLink[] {
+  const links: EventLink[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '') continue;
+    const cut = line.lastIndexOf(' | ');
+    if (cut === -1) links.push({ url: line, title: '' });
+    else links.push({ url: line.slice(cut + 3).trim(), title: line.slice(0, cut).trim() });
+  }
+  return links;
 }
 
 /** 事件的類別顯示名稱：固定類別名稱、自行輸入的文字，或 null（未分類）。 */
@@ -42,6 +77,10 @@ export function eventToDraft(
     motivation: event.motivation,
     category_text: categoryLabel(event, categoriesById) ?? '',
     tags_text: names.join(', '),
+    due_date: event.due_date ?? '',
+    status_basic: event.status_basic,
+    status_agile: event.status_agile,
+    links_text: linksToText(event.links),
   };
 }
 
@@ -92,5 +131,9 @@ export function draftToInput(
     motivation: draft.motivation,
     ...resolveCategory(draft.category_text, categories, keepCategoryId),
     tag_names: parseTagsText(draft.tags_text),
+    due_date: draft.due_date === '' ? null : draft.due_date,
+    status_basic: draft.status_basic,
+    status_agile: draft.status_agile,
+    links: parseLinksText(draft.links_text),
   };
 }

@@ -1,13 +1,28 @@
 // 匯入匯出：格式見 docs/data_model.md。解析、驗證、重複判斷都是純函式，匯入前的預覽用它們。
 // 前端的驗證只為預覽，資料庫是最終判斷。
 
-import { SCHEMA_VERSION } from '../config';
+import { SCHEMA_VERSION, SUPPORTED_SCHEMA_VERSIONS } from '../config';
 import { parseCsv, toCsv } from './csv';
-import { categoryLabel } from './draft';
+import { categoryLabel, linksToText, parseLinksText } from './draft';
 import { validateEventFields } from './validation';
-import type { Category, DateString, EventRecord, ImportRow, RowError, Tag } from '../types';
+import type { AgileStatus, BasicStatus, Category, DateString, EventLink, EventRecord, ImportRow, RowError, Tag } from '../types';
 
-export const IMPORT_FIELDS = ['event_date', 'what', 'result', 'motivation', 'category', 'tags'] as const;
+/** 版本 2 的欄位。版本 1（沒有後四個）的檔案照舊可匯入。 */
+export const IMPORT_FIELDS = [
+  'event_date',
+  'what',
+  'result',
+  'motivation',
+  'category',
+  'tags',
+  'due_date',
+  'status_basic',
+  'status_agile',
+  'links',
+] as const;
+const LEGACY_FIELDS = IMPORT_FIELDS.slice(0, 6);
+const BASIC_VALUES: readonly string[] = ['todo', 'doing', 'done'];
+const AGILE_VALUES: readonly string[] = ['new', 'active', 'resolved', 'closed'];
 const TAG_SEPARATOR = '|';
 
 export interface ParseResult {
@@ -40,6 +55,10 @@ export function eventsToImportRows(
       const tag = tagsById.get(id);
       return tag ? [tag.name] : [];
     }),
+    due_date: event.due_date ?? '',
+    status_basic: event.status_basic,
+    status_agile: event.status_agile,
+    links: event.links.map((l) => ({ url: l.url, title: l.title })),
   }));
 }
 
@@ -49,7 +68,19 @@ export function exportJson(rows: readonly ImportRow[], exportedAt: string): stri
 
 /** 開頭加 BOM，Excel 才會用 UTF-8 開啟；匯入時 BOM 會被去掉。 */
 export function exportCsv(rows: readonly ImportRow[]): string {
-  const body = rows.map((r) => [r.event_date, r.what, r.result, r.motivation, r.category, r.tags.join(TAG_SEPARATOR)]);
+  // 連結一行一個「標題 | 網址」（與表單相同），放在引號包起來的儲存格內。
+  const body = rows.map((r) => [
+    r.event_date,
+    r.what,
+    r.result,
+    r.motivation,
+    r.category,
+    r.tags.join(TAG_SEPARATOR),
+    r.due_date,
+    r.status_basic,
+    r.status_agile,
+    linksToText(r.links),
+  ]);
   return `﻿${toCsv([[...IMPORT_FIELDS], ...body])}`;
 }
 
@@ -63,6 +94,10 @@ function checkRow(row: ImportRow, today: DateString): string[] {
       motivation: row.motivation,
       category_custom: row.category === '' ? null : row.category,
       tag_names: row.tags,
+      due_date: row.due_date,
+      status_basic: row.status_basic,
+      status_agile: row.status_agile,
+      links: row.links,
     },
     today,
   );
@@ -84,6 +119,34 @@ function readText(source: Record<string, unknown>, key: string, errors: string[]
   return value;
 }
 
+/** 讀狀態欄位：缺少或空字串用預設，不在清單內視為錯誤。 */
+function readStatus(source: Record<string, unknown>, key: string, allowed: readonly string[], fallback: string, errors: string[]): string {
+  const value = readText(source, key, errors);
+  if (value === '') return fallback;
+  if (!allowed.includes(value)) {
+    errors.push(`${key} 必須是 ${allowed.join('、')} 其中之一`);
+    return fallback;
+  }
+  return value;
+}
+
+function readLinks(value: unknown, errors: string[]): EventLink[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    errors.push('links 必須是陣列');
+    return [];
+  }
+  const links: EventLink[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.url !== 'string' || (item.title !== undefined && typeof item.title !== 'string')) {
+      errors.push('links 的每一項需為 {url, title}');
+      return [];
+    }
+    links.push({ url: item.url, title: item.title ?? '' });
+  }
+  return links;
+}
+
 export function parseJsonImport(text: string, today: DateString): ParseResult {
   let data: unknown;
   try {
@@ -92,8 +155,8 @@ export function parseJsonImport(text: string, today: DateString): ParseResult {
     return rejected([{ row: 0, message: '不是有效的 JSON' }]);
   }
   if (!isRecord(data)) return rejected([{ row: 0, message: '最外層必須是物件' }]);
-  if (data.schema_version !== SCHEMA_VERSION) {
-    return rejected([{ row: 0, message: `schema_version 不認得（只支援 ${SCHEMA_VERSION}）` }]);
+  if (typeof data.schema_version !== 'number' || !SUPPORTED_SCHEMA_VERSIONS.includes(data.schema_version)) {
+    return rejected([{ row: 0, message: `schema_version 不認得（只支援 ${SUPPORTED_SCHEMA_VERSIONS.join('、')}）` }]);
   }
   if (!Array.isArray(data.events)) return rejected([{ row: 0, message: '缺少 events 陣列' }]);
 
@@ -124,6 +187,10 @@ export function parseJsonImport(text: string, today: DateString): ParseResult {
       motivation: readText(item, 'motivation', problems),
       category: readText(item, 'category', problems),
       tags,
+      due_date: readText(item, 'due_date', problems),
+      status_basic: readStatus(item, 'status_basic', BASIC_VALUES, 'done', problems) as BasicStatus,
+      status_agile: readStatus(item, 'status_agile', AGILE_VALUES, 'closed', problems) as AgileStatus,
+      links: readLinks(item.links, problems),
     };
     problems.push(...checkRow(parsed, today));
     problems.forEach((message) => errors.push({ row, message }));
@@ -141,20 +208,28 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
   }
   const header = records[0];
   if (header === undefined) return rejected([{ row: 0, message: '檔案是空的' }]);
-  if (header.map((h) => h.trim()).join(',') !== IMPORT_FIELDS.join(',')) {
-    return rejected([{ row: 1, message: `標頭必須是：${IMPORT_FIELDS.join(',')}` }]);
+  const headerText = header.map((h) => h.trim()).join(',');
+  const legacy = headerText === LEGACY_FIELDS.join(',');
+  if (!legacy && headerText !== IMPORT_FIELDS.join(',')) {
+    return rejected([{ row: 1, message: `標頭必須是：${IMPORT_FIELDS.join(',')}（舊版只有前 ${LEGACY_FIELDS.length} 欄也可以）` }]);
   }
+  const columns = legacy ? LEGACY_FIELDS.length : IMPORT_FIELDS.length;
 
   const rows: ImportRow[] = [];
   const errors: RowError[] = [];
   records.slice(1).forEach((record, index) => {
     if (record.length === 1 && record[0] === '') return; // 空白行
     const row = index + 2; // 標頭是第 1 列
-    if (record.length !== IMPORT_FIELDS.length) {
-      errors.push({ row, message: `需要 ${IMPORT_FIELDS.length} 欄，實際 ${record.length} 欄` });
+    if (record.length !== columns) {
+      errors.push({ row, message: `需要 ${columns} 欄，實際 ${record.length} 欄` });
       return;
     }
-    const [event_date = '', what = '', result = '', motivation = '', category = '', tagsText = ''] = record;
+    const [event_date = '', what = '', result = '', motivation = '', category = '', tagsText = '', due = '', basic = '', agile = '', linksText = ''] = record;
+    const problems: string[] = [];
+    const status_basic = basic === '' ? 'done' : basic;
+    const status_agile = agile === '' ? 'closed' : agile;
+    if (!BASIC_VALUES.includes(status_basic)) problems.push(`status_basic 必須是 ${BASIC_VALUES.join('、')} 其中之一`);
+    if (!AGILE_VALUES.includes(status_agile)) problems.push(`status_agile 必須是 ${AGILE_VALUES.join('、')} 其中之一`);
     const parsed: ImportRow = {
       event_date,
       what,
@@ -162,8 +237,13 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
       motivation,
       category,
       tags: tagsText === '' ? [] : tagsText.split(TAG_SEPARATOR),
+      due_date: due,
+      status_basic: status_basic as BasicStatus,
+      status_agile: status_agile as AgileStatus,
+      links: parseLinksText(linksText),
     };
-    checkRow(parsed, today).forEach((message) => errors.push({ row, message }));
+    problems.push(...checkRow(parsed, today));
+    problems.forEach((message) => errors.push({ row, message }));
     rows.push(parsed);
   });
   return errors.length > 0 ? rejected(errors) : { rows, errors: [] };

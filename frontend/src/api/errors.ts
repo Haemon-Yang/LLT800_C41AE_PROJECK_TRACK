@@ -18,7 +18,15 @@ export class ApiError extends Error {
 /** 資料庫回傳的欄位問題鍵（遷移檔 PB422 的 message）對應的說明。最終判斷在資料庫，這裡只負責說明。 */
 export const VALIDATION_MESSAGES: Readonly<Record<string, string>> = {
   invalid_date: '日期格式錯誤',
-  future_date: '日期不可晚於今天',
+  future_date: '開始日不可晚於今天',
+  due_before_start: '期限不可早於開始日',
+  invalid_due_date: '期限格式錯誤',
+  status_basic_invalid: 'Basic 狀態不正確',
+  status_agile_invalid: 'Agile 狀態不正確',
+  links_invalid: '連結格式不正確（需 http:// 或 https:// 開頭、最多 10 個）',
+  assignee_invalid: '被指派人必須是這個 project 的其他成員',
+  not_assigned: '這個事件不是指派的事件',
+  not_member: '對象必須是這個 project 已核准的成員',
   invalid_today: '這台電腦的日期與伺服器相差太多，請檢查日期與時間設定',
   what_required: '「做了什麼」為必填',
   what_too_long: '「做了什麼」太長',

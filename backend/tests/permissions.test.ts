@@ -40,7 +40,7 @@ describe('1. 訪客與待核准讀不到任何事件', () => {
 
   it('訪客不能呼叫函式', async () => {
     const f = await fails(
-      as(c, 'anon', () => c.query(`select public.create_event($1::uuid, '2020-01-02'::date, 'x', '', '', null, null, '{}'::text[])`, [w.project])),
+      as(c, 'anon', () => c.query(`select public.create_event($1::uuid, '2020-01-02'::date, 'x', '', '', null, null, '{}'::text[], null::date, 'done', 'closed', '[]'::jsonb)`, [w.project])),
     );
     expect(f.code).toBe('42501');
   });
@@ -133,7 +133,7 @@ describe('2. 成員讀得到別人的事件，改不了別人的事件', () => {
     const ids = members.rows.map((m) => m.id).sort();
     // 已核准且同 project：admin、admin2、alice、bob（pending、disabled 不列）
     expect(ids).toEqual([w.admin, w.admin2, w.alice, w.bob].sort());
-    expect(Object.keys(members.rows[0]!).sort()).toEqual(['display_name', 'id']);
+    expect(Object.keys(members.rows[0]!).sort()).toEqual(['display_name', 'id', 'is_lead']);
   });
 });
 
@@ -294,7 +294,11 @@ describe('4c. 管理者重設密碼的資料庫檢查點（Edge Function reset-p
     expect(anon.code).toBe('42501');
     const self = await fails(as(c, w.admin, () => c.query(`select public.admin_record_password_reset($1::uuid)`, [w.admin])));
     expect(self.code).toBe('PB403');
-    const n = await c.query<{ n: string }>(`select count(*) as n from public.audit_log where action = 'account.password_reset'`);
+    // 只數這個測試的對象：測試資料庫裡可能已有真實操作留下的重設紀錄。
+    const n = await c.query<{ n: string }>(
+      `select count(*) as n from public.audit_log where action = 'account.password_reset' and target_id = any ($1::text[])`,
+      [[w.bob, w.admin]],
+    );
     expect(Number(n.rows[0]!.n)).toBe(0);
   });
 });
@@ -529,7 +533,7 @@ describe('7b. 事件日期的「今天」由前端帶使用者本機日期', () 
   const createWith = (today: string | null, date: string) =>
     as(c, w.alice, () =>
       c.query<{ e: { id: string; revision: number } }>(
-        `select public.create_event($1::uuid, $2::date, 'x', '', '', null, null, '{}'::text[], $3::date) as e`,
+        `select public.create_event($1::uuid, $2::date, 'x', '', '', null, null, '{}'::text[], null::date, 'done', 'closed', '[]'::jsonb, $3::date) as e`,
         [w.project, date, today],
       ),
     );
@@ -552,7 +556,7 @@ describe('7b. 事件日期的「今天」由前端帶使用者本機日期', () 
     const ev = await createWith(day(1), day(0));
     const upd = (today: string, date: string) =>
       as(c, w.alice, () =>
-        c.query(`select public.update_event($1::uuid, 1, $2::date, 'x', '', '', null, null, '{}'::text[], $3::date)`, [ev.rows[0]!.e.id, date, today]),
+        c.query(`select public.update_event($1::uuid, 1, $2::date, 'x', '', '', null, null, '{}'::text[], null::date, 'done', 'closed', '[]'::jsonb, $3::date)`, [ev.rows[0]!.e.id, date, today]),
       );
     expect((await fails(upd(day(1), day(2)))).message).toBe('future_date');
     await upd(day(1), day(1));

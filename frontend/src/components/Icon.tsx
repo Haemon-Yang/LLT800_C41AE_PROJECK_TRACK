@@ -20,7 +20,18 @@ export type IconName =
   | 'user'
   | 'back'
   | 'chevron-down'
-  | 'chevron-up';
+  | 'chevron-up'
+  | 'assign'
+  | 'flag'
+  | 'clock'
+  | 'alert'
+  | 'check'
+  | 'link'
+  | 'lock'
+  | 'unlock'
+  | 'circle'
+  | 'progress'
+  | 'sort';
 
 const SHAPES: Record<IconName, React.ReactNode> = {
   overview: (
@@ -71,6 +82,42 @@ const SHAPES: Record<IconName, React.ReactNode> = {
       <path d="M4 21a8 8 0 0116 0" />
     </>
   ),
+  assign: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0113 0M17 7h5M19.5 4.5L22 7l-2.5 2.5" />
+    </>
+  ),
+  flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  alert: <path d="M12 4l9 16H3L12 4zM12 10v4M12 17v.01" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7" />,
+  link: <path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1" />,
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 018 0v3" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 017.5-2" />
+    </>
+  ),
+  circle: <circle cx="12" cy="12" r="8" />,
+  progress: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a9 9 0 010 18z" />
+    </>
+  ),
+  sort: <path d="M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4" />,
   detail: (
     <>
       <circle cx="12" cy="12" r="9" />

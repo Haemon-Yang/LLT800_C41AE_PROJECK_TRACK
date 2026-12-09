@@ -12,8 +12,8 @@ import type { ImportRow } from '../types';
 const TODAY = '2026-12-04';
 
 const rows: ImportRow[] = [
-  { event_date: '2026-12-01', what: '含逗號, 與 "引號"', result: '第一行\n第二行', motivation: '', category: '開發', tags: ['a', 'b'] },
-  { event_date: '2026-11-30', what: '無類別', result: '', motivation: '原因', category: '', tags: [] },
+  { event_date: '2026-12-01', what: '含逗號, 與 "引號"', result: '第一行\n第二行', motivation: '', category: '開發', tags: ['a', 'b'], due_date: '2026-12-20', status_basic: 'doing', status_agile: 'active', links: [{ url: 'https://example.com/a', title: '設計稿' }, { url: 'https://example.com/b', title: '' }] },
+  { event_date: '2026-11-30', what: '無類別', result: '', motivation: '原因', category: '', tags: [], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
 ];
 
 describe('export and re-import', () => {
@@ -53,7 +53,7 @@ describe('parseCsvImport', () => {
     const result = parseCsvImport(text, TODAY);
     expect(result.errors).toEqual([]);
     expect(result.rows).toEqual([
-      { event_date: '2026-12-01', what: 'x', result: '', motivation: '', category: '開發', tags: ['t1', 't2'] },
+      { event_date: '2026-12-01', what: 'x', result: '', motivation: '', category: '開發', tags: ['t1', 't2'], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
     ]);
   });
 
@@ -66,7 +66,7 @@ describe('parseCsvImport', () => {
 
 describe('parseJsonImport', () => {
   it('rejects unknown schema_version without guessing', () => {
-    const result = parseJsonImport(JSON.stringify({ schema_version: 2, events: [] }), TODAY);
+    const result = parseJsonImport(JSON.stringify({ schema_version: 3, events: [] }), TODAY);
     expect(result.rows).toEqual([]);
     expect(result.errors[0]).toMatchObject({ row: 0 });
   });
@@ -110,5 +110,49 @@ describe('parseImportFile and countDuplicates', () => {
     const incoming = [first, { ...first, category: '開發 ' }, second];
     expect(countDuplicates(incoming, [])).toBe(1);
     expect(countDuplicates(incoming, [second])).toBe(2);
+  });
+});
+
+describe('schema version 2 fields', () => {
+  it('reads a version 1 JSON file and fills the defaults', () => {
+    const body = { schema_version: 1, events: [{ event_date: '2026-12-01', what: 'old' }] };
+    const result = parseJsonImport(JSON.stringify(body), TODAY);
+    expect(result.errors).toEqual([]);
+    expect(result.rows[0]).toMatchObject({ due_date: '', status_basic: 'done', status_agile: 'closed', links: [] });
+  });
+
+  it('keeps links with and without titles through CSV and JSON', () => {
+    const csv = parseCsvImport(exportCsv(rows), TODAY);
+    expect(csv.rows[0]?.links).toEqual(rows[0]?.links);
+    const json = parseJsonImport(exportJson(rows, ''), TODAY);
+    expect(json.rows[0]?.links).toEqual(rows[0]?.links);
+  });
+
+  it('allows a future due date but not one before the start date', () => {
+    const base = { event_date: '2026-12-01', what: 'x' };
+    const future = parseJsonImport(JSON.stringify({ schema_version: 2, events: [{ ...base, due_date: '2999-01-01' }] }), TODAY);
+    expect(future.errors).toEqual([]);
+    const early = parseJsonImport(JSON.stringify({ schema_version: 2, events: [{ ...base, due_date: '2026-11-30' }] }), TODAY);
+    expect(early.errors.map((e) => e.message).join()).toContain('due_date');
+  });
+
+  it('rejects unknown statuses and unsafe or malformed links', () => {
+    const base = { event_date: '2026-12-01', what: 'x' };
+    const bad = (extra: Record<string, unknown>) =>
+      parseJsonImport(JSON.stringify({ schema_version: 2, events: [{ ...base, ...extra }] }), TODAY).errors.map((e) => e.message).join();
+    expect(bad({ status_basic: 'finished' })).toContain('status_basic');
+    expect(bad({ status_agile: 'Done' })).toContain('status_agile');
+    expect(bad({ links: [{ url: 'javascript:alert(1)' }] })).toContain('links');
+    expect(bad({ links: 'https://example.com' })).toContain('links');
+    expect(bad({ links: [{ url: 5 }] })).toContain('links');
+  });
+
+  it('reads the version 2 CSV header and rejects an unknown status in a cell', () => {
+    const header = 'event_date,what,result,motivation,category,tags,due_date,status_basic,status_agile,links';
+    expect(parseCsvImport(`${header}
+2026-12-01,x,,,,,2026-12-10,doing,active,`, TODAY).errors).toEqual([]);
+    const result = parseCsvImport(`${header}
+2026-12-01,x,,,,,,oops,,`, TODAY);
+    expect(result.errors[0]).toMatchObject({ row: 2 });
   });
 });

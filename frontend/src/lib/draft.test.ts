@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftToInput, emptyDraft, parseTagsText, resolveCategory } from './draft';
+import { draftToInput, emptyDraft, linksToText, parseLinksText, parseTagsText, resolveCategory } from './draft';
 import type { Category } from '../types';
 
 const categories: Category[] = [
@@ -44,6 +44,48 @@ describe('draftToInput', () => {
       category_id: 'c1',
       category_custom: null,
       tag_names: ['a', 'b'],
+      due_date: null,
+      status_basic: 'done',
+      status_agile: 'closed',
+      links: [],
     });
+  });
+
+  it('carries due date, statuses and links', () => {
+    const draft = {
+      ...emptyDraft('2026-12-01'),
+      what: 'x',
+      due_date: '2026-12-20',
+      status_basic: 'doing' as const,
+      status_agile: 'active' as const,
+      links_text: ['https://example.com/a', '設計稿 | https://example.com/b'].join('\n'),
+    };
+    expect(draftToInput(draft, categories)).toMatchObject({
+      due_date: '2026-12-20',
+      status_basic: 'doing',
+      status_agile: 'active',
+      links: [
+        { url: 'https://example.com/a', title: '' },
+        { url: 'https://example.com/b', title: '設計稿' },
+      ],
+    });
+  });
+});
+
+describe('links text', () => {
+  it('skips blank lines, trims, and splits the title at the last " | "', () => {
+    const text = ['', '  https://a.example  ', '', 'A | B | https://b.example', ''].join('\n');
+    expect(parseLinksText(text)).toEqual([
+      { url: 'https://a.example', title: '' },
+      { url: 'https://b.example', title: 'A | B' },
+    ]);
+  });
+
+  it('round-trips through text', () => {
+    const links = [
+      { url: 'https://a.example', title: '' },
+      { url: 'https://b.example', title: '標題' },
+    ];
+    expect(parseLinksText(linksToText(links))).toEqual(links);
   });
 });

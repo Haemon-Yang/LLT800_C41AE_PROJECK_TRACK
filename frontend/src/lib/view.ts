@@ -1,6 +1,6 @@
 // 側邊選單的檢視。所選檢視放在網址 ?view=，方便分享；不放任何個人資料。
 
-export const VIEW_IDS = ['overview', 'mine', 'timeline', 'records'] as const;
+export const VIEW_IDS = ['overview', 'mine', 'timeline', 'records', 'assign'] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
 export const DEFAULT_VIEW: ViewId = 'overview';

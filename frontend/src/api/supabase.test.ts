@@ -39,7 +39,7 @@ describe('toApiError：資料庫錯誤碼對應', () => {
     const error = toApiError({ code: 'PB422', message: 'import_invalid', details });
     expect(error.details).toEqual([
       { row: 2, message: '「做了什麼」為必填' },
-      { row: 3, message: '日期不可晚於今天' },
+      { row: 3, message: '開始日不可晚於今天' },
     ]);
   });
 

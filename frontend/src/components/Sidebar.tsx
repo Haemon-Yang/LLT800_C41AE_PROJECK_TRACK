@@ -8,9 +8,12 @@ import type { Profile, Project } from '../types';
 const MENU_ITEMS: readonly { id: ViewId; label: string; icon: IconName }[] = [
   { id: 'overview', label: '總覽', icon: 'overview' },
   { id: 'mine', label: '我的工作', icon: 'tasks' },
+  { id: 'assign', label: '項目指派', icon: 'assign' },
   { id: 'timeline', label: '時間軸', icon: 'timeline' },
   { id: 'records', label: '紀錄', icon: 'records' },
 ];
+
+/** 指派功能還沒接資料庫，目前只在開發模式的選單出現。 */
 
 interface SidebarProps {
   current: ViewId;

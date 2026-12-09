@@ -17,20 +17,23 @@ export function AdminProjects() {
 
   const projectId = selected ?? projects.data?.[0]?.id ?? null;
   const members = useAsync(() => (projectId ? api.adminListProjectMembers(projectId) : Promise.resolve([] as string[])), [projectId]);
+  const leads = useAsync(() => (projectId ? api.adminListProjectLeads(projectId) : Promise.resolve([] as string[])), [projectId]);
   const refresh = () => {
     projects.reload();
     members.reload();
+    leads.reload();
   };
   const { busy, error, run } = useAdminAction(refresh);
 
-  if (projects.status === 'error' || accounts.status === 'error' || members.status === 'error') {
-    const failure = projects.error ?? accounts.error ?? members.error;
+  if (projects.status === 'error' || accounts.status === 'error' || members.status === 'error' || leads.status === 'error') {
+    const failure = projects.error ?? accounts.error ?? members.error ?? leads.error;
     return <ErrorState message={userMessage(failure)} onRetry={refresh} />;
   }
-  if (!projects.data || !accounts.data || !members.data) return <Skeleton />;
+  if (!projects.data || !accounts.data || !members.data || !leads.data) return <Skeleton />;
 
   const byId = new Map(accounts.data.map((a) => [a.id, a]));
   const memberIds = new Set(members.data);
+  const leadIds = new Set(leads.data);
   const candidates = accounts.data
     .filter((a) => a.status === 'approved' && !memberIds.has(a.id))
     .sort((a, b) => a.display_name.localeCompare(b.display_name, 'zh-Hant'));
@@ -75,6 +78,7 @@ export function AdminProjects() {
             </select>
           </p>
           <h3>成員（{members.data.length}）</h3>
+          <p className="muted">lead 可以把事件指派給這個 project 的其他成員；一個 project 可以有多位。只有管理者能設定。</p>
           {members.data.length === 0 ? (
             <p className="muted">這個 project 還沒有成員。</p>
           ) : (
@@ -86,6 +90,15 @@ export function AdminProjects() {
                   <li key={id}>
                     <span className="tag-name plain-text">{account?.display_name ?? '（未知帳號）'}</span>
                     {account && account.status !== 'approved' && <span className="muted">（{account.status === 'pending' ? '待核准' : '已停用'}）</span>}
+                    {leadIds.has(id) && <span className="lead-badge">lead</span>}
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy || !projectId || account?.status !== 'approved'}
+                      onClick={() => projectId && void run(() => api.adminSetProjectLead(projectId, id, !leadIds.has(id)))}
+                    >
+                      {leadIds.has(id) ? '取消 lead' : '設為 lead'}
+                    </button>
                     <button
                       type="button"
                       className="button button-danger"

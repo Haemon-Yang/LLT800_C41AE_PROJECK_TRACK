@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { userMessage } from './api/errors';
 import { loadAppData, makeLookups } from './appData';
 import { EventPanel, type PanelContext, type PanelState } from './components/EventPanel';
+import { AssignView } from './components/AssignView';
 import { Block } from './components/Block';
 import { FilterBar } from './components/FilterBar';
 import { MineView } from './components/MineView';
@@ -16,7 +17,8 @@ import { EmptyState, ErrorState, Skeleton } from './components/StateViews';
 import { Timeline } from './components/Timeline';
 import { AUTO_REFRESH_AFTER_MS } from './config';
 import { useAsync } from './hooks/useAsync';
-import { todayLocal } from './lib/dates';
+import { assignmentsFromEvents } from './lib/assignments';
+import { addDays, todayLocal } from './lib/dates';
 import {
   applyFilters,
   categoryOptions,
@@ -31,12 +33,13 @@ import type { ViewId } from './lib/view';
 
 // 開發用控制項只在開發模式載入；正式建置時 import.meta.env.DEV 是 false，這一行會被整段移除。
 const DevToolbar = import.meta.env.DEV ? lazy(() => import('./dev/DevToolbar')) : null;
+// 指派檢視還沒接資料庫，目前只在開發模式用範例資料預覽。
 
-const VIEW_TITLES: Record<ViewId, string> = { overview: '總覽', mine: '我的工作', timeline: '時間軸', records: '紀錄' };
+const VIEW_TITLES: Record<ViewId, string> = { overview: '總覽', mine: '我的工作', timeline: '時間軸', records: '紀錄', assign: '項目指派' };
 
 const PROJECT_KEY = 'project_board_current_project';
 
-const VIEW_ICONS: Record<ViewId, IconName> = { overview: 'overview', mine: 'tasks', timeline: 'timeline', records: 'records' };
+const VIEW_ICONS: Record<ViewId, IconName> = { overview: 'overview', mine: 'tasks', timeline: 'timeline', records: 'records', assign: 'assign' };
 
 export function App({ onSignOut }: { onSignOut: () => void }) {
   const today = todayLocal();
@@ -52,9 +55,11 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
   const { view, filters } = state;
   const range = effectiveRange(filters);
 
+  // 「項目指派」不用上方的日期篩選，改看過去一年內開始的全部指派（開始日不可晚於今天）。
+  const loadRange = view === 'assign' ? { from: addDays(today, -365), to: today } : range;
   const load = useAsync(
-    () => loadAppData(projectId, range.from, range.to, filters.show_deleted),
-    [projectId, range.from, range.to, filters.show_deleted],
+    () => loadAppData(projectId, loadRange.from, loadRange.to, filters.show_deleted),
+    [projectId, loadRange.from, loadRange.to, filters.show_deleted],
   );
 
   // 記住的 project 已不是我的（被移出、換使用者）時，載入結果會退回第一個；同步回來。
@@ -159,6 +164,20 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
       );
     }
     if (!data || !lookups || !panelContext) return <Skeleton />;
+    if (view === 'assign') {
+      return (
+        <AssignView
+          items={assignmentsFromEvents(data.events)}
+          users={data.users}
+          today={today}
+          meId={data.me.id}
+          canAssign={data.users.some((u) => u.id === data.me.id && u.is_lead === true)}
+          onAssign={() => openPanel({ kind: 'assign' })}
+          onChanged={reload}
+          onOpenEvent={(id, mode) => openPanel({ kind: mode, id })}
+        />
+      );
+    }
     // 「我的工作」只看自己，人員篩選不適用。
     const visibleEvents = view === 'mine' ? filteredEvents.filter((e) => e.user_id === data.me.id) : filteredEvents;
     if (visibleEvents.length === 0) {
@@ -233,11 +252,14 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
             </span>
             {VIEW_TITLES[view]}
           </h1>
+          {view !== 'assign' && (
           <button type="button" className="button button-primary" disabled={!panelContext} onClick={() => openPanel({ kind: 'create' })}>
             <Icon name="plus" size={16} />
             新增事件
           </button>
+          )}
         </div>
+        {view !== 'assign' && (
         <Block
           title="篩選"
           subtitle={isDefaultFilters(filters, today) ? undefined : '已套用篩選條件'}
@@ -256,6 +278,7 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
             onRefresh={load.reload}
           />
         </Block>
+        )}
         <div className="page" aria-busy={load.status === 'loading'}>
           {renderBody()}
         </div>

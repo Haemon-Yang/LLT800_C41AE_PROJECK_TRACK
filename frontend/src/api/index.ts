@@ -3,6 +3,7 @@
 
 import type {
   AccountStatus,
+  BasicStatus,
   AdminAccount,
   AuditEntry,
   CategoryInput,
@@ -51,6 +52,14 @@ export interface Api {
   /** expectedRevision 與目前版本不同時丟出 version_conflict，不寫入。 */
   updateEvent(id: string, expectedRevision: number, input: EventInput): Promise<EventRecord>;
   deleteEvent(id: string, expectedRevision: number): Promise<EventRecord>;
+  /** lead 新增並指派給 project 成員；不是 lead 時丟出 forbidden，被指派人不合格丟出 validation。 */
+  assignEvent(projectId: string, assigneeId: string, input: EventInput): Promise<EventRecord>;
+  /** 改派：重新記錄指派日、收回全權交付。只有擁有者（lead）。 */
+  reassignEvent(id: string, expectedRevision: number, assigneeId: string): Promise<EventRecord>;
+  /** 全權交付或收回。只有擁有者（lead）。 */
+  setEventFullControl(id: string, expectedRevision: number, on: boolean): Promise<EventRecord>;
+  /** 只改 Basic 狀態：擁有者或被指派人。 */
+  setBasicStatus(id: string, expectedRevision: number, status: BasicStatus): Promise<EventRecord>;
   restoreEvent(id: string, expectedRevision: number): Promise<EventRecord>;
   listRevisions(eventId: string): Promise<EventRevision[]>;
   /** 全部成功或全部不變（資料庫函式在單一交易內完成）。只建立匯入者本人的事件。 */
@@ -74,6 +83,10 @@ export interface Api {
   adminListProjectMembers(projectId: string): Promise<string[]>;
   adminAddProjectMember(projectId: string, userId: string): Promise<void>;
   adminRemoveProjectMember(projectId: string, userId: string): Promise<void>;
+  /** 該 project 的 lead（user id）。 */
+  adminListProjectLeads(projectId: string): Promise<string[]>;
+  /** 設定或取消 lead；對象必須是該 project 已核准的成員。 */
+  adminSetProjectLead(projectId: string, userId: string, isLead: boolean): Promise<void>;
   adminCreateCategory(input: CategoryInput): Promise<void>;
   adminUpdateCategory(id: string, input: Partial<CategoryInput>): Promise<void>;
   /** 最近的稽核紀錄，新的在前。 */
@@ -105,6 +118,12 @@ export const api: Api = {
   listEvents: (query) => impl().listEvents(query),
   createEvent: (projectId, input) => impl().createEvent(projectId, input),
   updateEvent: (id, expectedRevision, input) => impl().updateEvent(id, expectedRevision, input),
+  assignEvent: (projectId, assigneeId, input) => impl().assignEvent(projectId, assigneeId, input),
+  reassignEvent: (id, rev, assigneeId) => impl().reassignEvent(id, rev, assigneeId),
+  setEventFullControl: (id, rev, on) => impl().setEventFullControl(id, rev, on),
+  setBasicStatus: (id, rev, status) => impl().setBasicStatus(id, rev, status),
+  adminListProjectLeads: (projectId) => impl().adminListProjectLeads(projectId),
+  adminSetProjectLead: (projectId, userId, isLead) => impl().adminSetProjectLead(projectId, userId, isLead),
   deleteEvent: (id, expectedRevision) => impl().deleteEvent(id, expectedRevision),
   restoreEvent: (id, expectedRevision) => impl().restoreEvent(id, expectedRevision),
   listRevisions: (eventId) => impl().listRevisions(eventId),

@@ -1,0 +1,38 @@
+/* 指派關係圖 */
+.graph { position: relative; display: grid; grid-template-columns: minmax(180px, 240px) minmax(80px, 1fr) minmax(180px, 240px); margin-top: 4px; padding: 6px 0; }
+.graph-col { display: flex; flex-direction: column; gap: 14px; }
+.graph-links { position: relative; }
+.graph-links svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.graph-edge { fill: none; stroke: var(--primary); stroke-opacity: 0.4; stroke-linecap: round; transition: stroke-opacity 0.15s; }
+.graph-edge.has-overdue { stroke: #c4493f; stroke-opacity: 0.5; }
+.graph-edge.is-dimmed { stroke-opacity: 0.1; }
+.graph-edge-label {
+  position: absolute; left: 50%; transform: translate(-50%, -50%); z-index: 2; display: inline-flex; align-items: center; gap: 3px;
+  min-width: 26px; height: 26px; padding: 0 8px; box-sizing: border-box; justify-content: center; border: 2px solid var(--primary); border-radius: 999px;
+  background: #fff; color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.graph-edge-label.has-overdue { border-color: #c4493f; color: #b3372d; }
+.graph-edge-label[aria-pressed='true'] { background: var(--primary); color: #fff; box-shadow: 0 0 0 3px rgba(14, 124, 134, 0.25); }
+.graph-edge-label.has-overdue[aria-pressed='true'] { background: #c4493f; color: #fff; }
+.graph-edge-label.is-dimmed { opacity: 0.35; }
+.graph-edge-label:focus-visible, .graph-node:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.graph-arrow { position: absolute; right: 2px; transform: translateY(-50%); color: var(--ink-soft); display: grid; place-items: center; z-index: 3; background: var(--surface); border-radius: 50%; }
+.graph-node {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--border);
+  border-radius: 14px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
+}
+.graph-node-assigner { border-left: 5px solid var(--accent); }
+.graph-node-assignee { border-right: 5px solid var(--primary); }
+.graph-node:hover { border-color: var(--primary); box-shadow: 0 4px 12px rgba(14, 124, 134, 0.15); }
+.graph-node.is-active { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(14, 124, 134, 0.25); background: #f3fafa; }
+.graph-node.is-dimmed { opacity: 0.45; }
+.graph-node-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.graph-node-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-node-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--ink-soft); }
+.graph-node-overdue { display: inline-flex; align-items: center; gap: 3px; color: #b3372d; font-weight: 600; }
+.graph-stack { display: flex; height: 6px; overflow: hidden; border-radius: 3px; background: #ece6d8; }
+.graph-stack-done { background: #3f8f4f; }
+.graph-stack-doing { background: #0e7c86; }
+.graph-stack-todo { background: #c9c2b3; }
+.graph-focus-note { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 6px 10px; border-radius: 8px; background: #f3fafa; color: var(--primary); font-size: 13px; }

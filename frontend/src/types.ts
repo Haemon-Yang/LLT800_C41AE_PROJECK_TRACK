@@ -16,7 +16,10 @@ export interface Profile {
 }
 
 /** 同一個 project 的成員。其他人只看得到 display_name（role、status 只有本人與管理者讀得到）。 */
-export type Member = Pick<Profile, 'id' | 'display_name'>;
+export type Member = Pick<Profile, 'id' | 'display_name'> & {
+  /** 是不是這個 project 的 lead（可以指派事件）。只有管理者能設定。 */
+  is_lead?: boolean;
+};
 
 /** 使用者可以隸屬多個 project；事件屬於單一 project。 */
 export interface Project {
@@ -39,6 +42,17 @@ export interface Tag {
   name: string;
 }
 
+/** 執行者自己的進度。 */
+export type BasicStatus = 'todo' | 'doing' | 'done';
+/** 需求面的正式狀態。 */
+export type AgileStatus = 'new' | 'active' | 'resolved' | 'closed';
+
+/** 事件附的連結。url 只接受 http(s)（資料庫強制）；title 可為空字串。 */
+export interface EventLink {
+  url: string;
+  title: string;
+}
+
 export interface EventRow {
   id: string;
   project_id: string;
@@ -49,6 +63,17 @@ export interface EventRow {
   motivation: string;
   category_id: string | null;
   category_custom: string | null;
+  /** 期限，可為空（沒有期限）、可為未來；不可早於 event_date（開始日）。 */
+  due_date: DateString | null;
+  status_basic: BasicStatus;
+  status_agile: AgileStatus;
+  links: EventLink[];
+  /** 被指派人。空代表不是指派的事件；擁有者（user_id）就是指派人（lead）。 */
+  assignee_id: string | null;
+  /** 指派當天；改派時重新記錄。 */
+  assigned_date: DateString | null;
+  /** lead 把全權交給被指派人：被指派人可改內容、日期、Agile 狀態。 */
+  full_control: boolean;
   revision: number;
   created_at: string;
   updated_at: string;
@@ -69,12 +94,25 @@ export interface EventInput {
   category_id: string | null;
   category_custom: string | null;
   tag_names: string[];
+  due_date: DateString | null;
+  status_basic: BasicStatus;
+  status_agile: AgileStatus;
+  links: EventLink[];
 }
 
 export type ChangeType = 'create' | 'update' | 'delete' | 'restore';
 
 export interface EventSnapshot {
   event_date: DateString;
+  /** 以下四個欄位在加入工作項目功能之前的舊版本快照沒有。 */
+  due_date?: DateString | null;
+  status_basic?: BasicStatus;
+  status_agile?: AgileStatus;
+  links?: EventLink[];
+  /** 以下三個欄位在加入指派功能之前的舊版本快照沒有。 */
+  assignee_id?: string | null;
+  assigned_date?: DateString | null;
+  full_control?: boolean;
   what: string;
   result: string;
   motivation: string;
@@ -107,6 +145,11 @@ export interface ImportRow {
   motivation: string;
   category: string;
   tags: string[];
+  /** 空字串代表沒有期限。 */
+  due_date: string;
+  status_basic: BasicStatus;
+  status_agile: AgileStatus;
+  links: EventLink[];
 }
 
 export interface ImportResult {
