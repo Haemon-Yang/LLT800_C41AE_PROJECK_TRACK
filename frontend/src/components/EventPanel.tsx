@@ -462,6 +462,7 @@ const FIELD_LABELS = { event_date: '開始日', what: '做了什麼', result: '�
 function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConflictReload }: EventFormProps) {
   const id = useId();
   const [assignee, setAssignee] = useState('');
+  const [fullControl, setFullControl] = useState(false);
   const assignable = [...ctx.usersById.values()].filter((u) => u.id !== ctx.me.id);
   // 開始編輯時看到的版本；之後即使背景重新載入，送出仍用這個版本，才能偵測到衝突。
   const [baseRevision] = useState(event?.revision ?? 0);
@@ -504,11 +505,20 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
     setSaving(true);
     setFormError(null);
     try {
-      const saved = event
-        ? await api.updateEvent(event.id, baseRevision, input)
-        : assignMode
-          ? await api.assignEvent(ctx.project.id, assignee, input)
-          : await api.createEvent(ctx.project.id, input);
+      let saved: EventRecord;
+      if (event) saved = await api.updateEvent(event.id, baseRevision, input);
+      else if (assignMode) {
+        saved = await api.assignEvent(ctx.project.id, assignee, input);
+        if (fullControl) {
+          try {
+            saved = await api.setEventFullControl(saved.id, saved.revision, true);
+          } catch (caught) {
+            // 指派已成功；只有全權交付沒設到，所以留在表單提示而不是重送（重送會重複指派）。
+            setFormError({ message: `已指派，但「全權交付」沒有設定成功：${toActionError(caught).message}。請關閉視窗，在項目指派的詳細裡再設定。`, conflict: false });
+            return;
+          }
+        }
+      } else saved = await api.createEvent(ctx.project.id, input);
       onSaved(saved);
     } catch (caught) {
       setFormError(toActionError(caught));
@@ -530,8 +540,13 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
               </option>
             ))}
           </select>
-          <p className="muted">你會是這筆事件的擁有者（指派人）；被指派人預設只能改 Basic 狀態，之後可以全權交付。</p>
         </div>
+        <label className="check-row" htmlFor={`${id}-full`}>
+          <input id={`${id}-full`} type="checkbox" checked={fullControl} onChange={(e) => setFullControl(e.target.checked)} />
+          全權交付（被指派人可改內容、日期與 Agile 狀態）
+        </label>
+        <p className="muted">不勾選時，被指派人只能改 Basic 狀態。之後都可以在指派詳細改變。</p>
+        </>
       )}
       <div className="form-field">
         <label htmlFor={`${id}-date`}>{FIELD_LABELS.event_date}</label>
