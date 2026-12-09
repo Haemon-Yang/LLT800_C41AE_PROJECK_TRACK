@@ -21,7 +21,7 @@ type Phase =
   | { kind: 'failed'; message: string; details: RowError[] };
 
 function describeRow(error: RowError): string {
-  return error.row === 0 ? `檔案：${error.message}` : `第 ${error.row} 列：${error.message}`;
+  return error.row === 0 ? error.message : `第 ${error.row} 列：${error.message}`;
 }
 
 export function ImportDialog({ project, filename, parsed, existingRows, onClose, onImported }: ImportDialogProps) {
@@ -59,7 +59,7 @@ export function ImportDialog({ project, filename, parsed, existingRows, onClose,
       {phase.kind === 'preview' && hasErrors && (
         <>
           <p className="notice notice-error" role="alert">
-            檔案有 {parsed.errors.length} 個問題，整批不會匯入。請修正後重新選擇檔案。
+            有 {parsed.errors.length} 個問題，整批不會匯入。
           </p>
           <ul className="error-list">
             {parsed.errors.map((error, index) => (
@@ -72,9 +72,8 @@ export function ImportDialog({ project, filename, parsed, existingRows, onClose,
       {phase.kind === 'preview' && !hasErrors && (
         <>
           <p>
-            共 {parsed.rows.length} 筆，預估重複 {duplicates} 筆會被跳過，約 {parsed.rows.length - duplicates} 筆會新增。
+            共 {parsed.rows.length} 筆，約 {parsed.rows.length - duplicates} 筆會新增（預估重複 {duplicates} 筆）。事件都會歸給你。
           </p>
-          <p className="muted">匯入的事件都會歸給你本人。預估只比對目前載入的事件，實際結果以寫入後的回報為準。</p>
         </>
       )}
 
