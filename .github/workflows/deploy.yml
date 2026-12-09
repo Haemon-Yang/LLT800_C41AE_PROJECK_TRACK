@@ -70,6 +70,8 @@ jobs:
             echo "建置結果含有不該公開的字串，停止發佈"; exit 1
           fi
           grep -r -q "$SUPABASE_URL" dist || { echo "建置結果沒有帶到 Supabase 網址，停止發佈"; exit 1; }
+          grep -q 'http-equiv="Content-Security-Policy"' dist/index.html || { echo "index.html 沒有 CSP，停止發佈"; exit 1; }
+          if grep -q 'unsafe-eval' dist/index.html; then echo "CSP 含 unsafe-eval，停止發佈"; exit 1; fi
 
       - uses: actions/configure-pages@v5
 
