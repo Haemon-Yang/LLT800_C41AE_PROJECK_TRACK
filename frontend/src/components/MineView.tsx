@@ -111,10 +111,10 @@ export function MineView({ events, ctx, from, to, onOpen, onEdit, onChanged }: M
                     <Icon name="detail" size={18} />
                   </button>
                 </div>
-                <p className="entry-line muted">
+                <p className="entry-line assigned-meta muted">
                   {nameOf(event.user_id)} 於 {event.assigned_date ?? event.event_date} 指派　開始 {event.event_date}　期限 {event.due_date ?? '未訂'}
                 </p>
-                <div className="entry-head">
+                <div className="entry-head assigned-status">
                   <StatusPair basic={event.status_basic} agile={event.status_agile} />
                   <span className="toolbar-spacer" />
                   <BasicStatusPicker value={event.status_basic} onPick={(status) => void pickBasic(event, status)} />
