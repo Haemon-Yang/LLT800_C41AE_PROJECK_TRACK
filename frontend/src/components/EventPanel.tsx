@@ -30,7 +30,8 @@ export type PanelState =
   | ListPanel
   /** back：從清單點進來時帶著清單，才能回到上一頁。 */
   | { kind: 'view'; id: string; back?: ListPanel }
-  | { kind: 'edit'; id: string }
+  /** back：從詳細按「編輯」進來時帶著詳細，取消或返回才能回到上一頁。 */
+  | { kind: 'edit'; id: string; back?: PanelState }
   | { kind: 'create' }
   /** lead 新增並指派給成員。 */
   | { kind: 'assign' };
@@ -93,13 +94,13 @@ export function EventPanel({ panel, ctx, onNavigate, onClose, onChanged }: Event
       }}
     >
       <div className="panel-header">
-        {panel.kind === 'view' && panel.back && (
+        {((panel.kind === 'view' && panel.back) || panel.kind === 'edit') && (
           <button
             type="button"
             className="icon-button"
-            aria-label="返回清單"
-            title="返回清單"
-            onClick={() => panel.back && onNavigate(panel.back)}
+            aria-label={panel.kind === 'edit' ? '返回' : '返回清單'}
+            title={panel.kind === 'edit' ? '返回' : '返回清單'}
+            onClick={() => (panel.back ? onNavigate(panel.back) : onClose())}
           >
             <Icon name="back" />
           </button>
@@ -190,7 +191,7 @@ function PanelBody({ panel, ctx, onNavigate, onClose, onChanged }: EventPanelPro
         key={`edit-${event.id}`}
         ctx={ctx}
         event={event}
-        onCancel={onClose}
+        onCancel={() => (panel.back ? onNavigate(panel.back) : onClose())}
         onSaved={() => {
           onChanged();
           onClose();
@@ -203,7 +204,7 @@ function PanelBody({ panel, ctx, onNavigate, onClose, onChanged }: EventPanelPro
     );
   }
 
-  return <EventDetail key={event.id} event={event} ctx={ctx} onNavigate={onNavigate} onClose={onClose} onChanged={onChanged} />;
+  return <EventDetail key={event.id} event={event} ctx={ctx} panel={panel} onNavigate={onNavigate} onClose={onClose} onChanged={onChanged} />;
 }
 
 // ---- 詳細 ----
@@ -211,12 +212,14 @@ function PanelBody({ panel, ctx, onNavigate, onClose, onChanged }: EventPanelPro
 interface EventDetailProps {
   event: EventRecord;
   ctx: PanelContext;
+  /** 目前這個詳細視窗本身，按「編輯」時當作返回的目的地。 */
+  panel: PanelState;
   onNavigate: (panel: PanelState) => void;
   onClose: () => void;
   onChanged: () => void;
 }
 
-function EventDetail({ event, ctx, onNavigate, onClose, onChanged }: EventDetailProps) {
+function EventDetail({ event, ctx, panel, onNavigate, onClose, onChanged }: EventDetailProps) {
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<ActionError | null>(null);
@@ -320,7 +323,7 @@ function EventDetail({ event, ctx, onNavigate, onClose, onChanged }: EventDetail
           ) : (
             <>
               {access.content && (
-                <button type="button" className="button button-primary" disabled={busy} onClick={() => onNavigate({ kind: 'edit', id: event.id })}>
+                <button type="button" className="button button-primary" disabled={busy} onClick={() => onNavigate({ kind: 'edit', id: event.id, back: panel })}>
                   <Icon name="edit" size={16} />
                   編輯
                 </button>
@@ -530,6 +533,7 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
   return (
     <form className="panel-body event-form" onSubmit={submit} noValidate>
       {assignMode && (
+        <>
         <div className="form-field">
           <label htmlFor={`${id}-assignee`}>指派給</label>
           <select id={`${id}-assignee`} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
