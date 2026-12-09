@@ -11,6 +11,7 @@ import { Overview } from './components/Overview';
 import { RecordsView } from './components/RecordsView';
 import { Sidebar } from './components/Sidebar';
 import { SettingsDialog } from './components/SettingsDialog';
+import { CategoryManager } from './components/CategoryManager';
 import { TagManager } from './components/TagManager';
 import { AdminDialog } from './components/admin/AdminDialog';
 import { EmptyState, ErrorState, Skeleton } from './components/StateViews';
@@ -49,6 +50,7 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   // 目前檢視的 project：只是畫面偏好，不是權限；能不能看由資料層依成員資格決定。
   const [projectId, setProjectId] = useState<string | null>(() => window.localStorage.getItem(PROJECT_KEY));
@@ -294,6 +296,10 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
               setSettingsOpen(false);
               setTagsOpen(true);
             }}
+            onOpenCategories={() => {
+              setSettingsOpen(false);
+              setCategoriesOpen(true);
+            }}
             onClose={() => setSettingsOpen(false)}
           />
         )}
@@ -306,6 +312,15 @@ export function App({ onSignOut }: { onSignOut: () => void }) {
             usage={tagUsage}
             onChanged={load.reload}
             onClose={() => setTagsOpen(false)}
+          />
+        )}
+        {categoriesOpen && panelContext && (
+          <CategoryManager
+            projectId={panelContext.project.id}
+            projectName={panelContext.project.name}
+            categories={panelContext.categories}
+            onChanged={load.reload}
+            onClose={() => setCategoriesOpen(false)}
           />
         )}
         {panel && panelContext && (

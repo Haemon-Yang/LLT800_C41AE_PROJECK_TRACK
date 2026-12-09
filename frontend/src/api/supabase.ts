@@ -280,20 +280,6 @@ export function createSupabaseApi(client: Client): Api {
         if (error) throw toApiError(error);
       }),
 
-    adminCreateCategory: (input: CategoryInput) =>
-      guard(async () => {
-        const { error } = await client.from('categories').insert({ ...input, name: input.name.trim() });
-        if (error) throw toApiError(error);
-      }),
-
-    adminUpdateCategory: (id, input) =>
-      guard(async () => {
-        const patch = input.name === undefined ? input : { ...input, name: input.name.trim() };
-        const { data, error } = await client.from('categories').update(patch).eq('id', id).select('id');
-        if (error) throw toApiError(error);
-        if (data.length === 0) throw new ApiError('forbidden', 'no row updated');
-      }),
-
     adminListAudit: (limit) =>
       guard(async () => {
         const rows = unwrap(
@@ -354,12 +340,31 @@ export function createSupabaseApi(client: Client): Api {
         }));
       }),
 
-    listCategories: () =>
+    listCategories: (projectId) =>
       guard(async () => {
         const rows = unwrap(
-          await client.from('categories').select('id, name, color, sort_order, is_active').order('sort_order').order('name'),
+          await client
+            .from('categories')
+            .select('id, name, color, sort_order, is_active')
+            .eq('project_id', projectId)
+            .order('sort_order')
+            .order('name'),
         );
         return rows as Category[];
+      }),
+
+    createCategory: (projectId: string, input: CategoryInput) =>
+      guard(async () => {
+        const { error } = await client.from('categories').insert({ ...input, project_id: projectId, name: input.name.trim() });
+        if (error) throw toApiError(error);
+      }),
+
+    updateCategory: (id, input) =>
+      guard(async () => {
+        const patch = input.name === undefined ? input : { ...input, name: input.name.trim() };
+        const { data, error } = await client.from('categories').update(patch).eq('id', id).select('id');
+        if (error) throw toApiError(error);
+        if (data.length === 0) throw new ApiError('forbidden', 'no row updated');
       }),
 
     listTags: (projectId) =>

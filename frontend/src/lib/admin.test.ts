@@ -58,7 +58,6 @@ describe('describeAudit', () => {
   const names: AuditNames = {
     profile: new Map([['a', 'Alice'], ['b', 'Bob']]),
     project: new Map([['p', 'Alpha']]),
-    category: new Map([['c', '開發']]),
   };
   const entry = (action: string, detail: unknown, target_id: string | null = 'b', actor_id: string | null = 'a'): AuditEntry => ({
     id: 1,
@@ -79,7 +78,10 @@ describe('describeAudit', () => {
   });
   it('project 與類別', () => {
     expect(describeAudit(entry('project.member_add', { user_id: 'b' }, 'p'), names)).toBe('Alice 把「Bob」加入 project「Alpha」');
-    expect(describeAudit(entry('category.update', { is_active: false, was_active: true }, 'c'), names)).toBe('Alice 修改了固定類別「開發」（已停用）');
+    expect(describeAudit(entry('category.create', { project_id: 'p', is_active: true }, 'c'), names)).toBe('Alice 新增了 project「Alpha」的固定類別');
+    expect(describeAudit(entry('category.update', { project_id: 'p', is_active: false, was_active: true }, 'c'), names)).toBe('Alice 修改了 project「Alpha」的固定類別（已停用）');
+    // 搬成 per-project 之前的舊紀錄沒有 project_id
+    expect(describeAudit(entry('category.update', { is_active: true, was_active: false }, 'c'), names)).toBe('Alice 修改了固定類別（已啟用）');
   });
   it('事件只說做了什麼，不含內容', () => {
     const text = describeAudit(entry('event.update', { what: '機密內容' }, 'e1'), names);

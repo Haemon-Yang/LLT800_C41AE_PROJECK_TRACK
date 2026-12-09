@@ -21,17 +21,23 @@ export type Database = {
                   ]
                 },"categories": {
                   Row: {
-                    "color": string,"id": string,"is_active": boolean,"name": string,"sort_order": number
+                    "color": string,"id": string,"is_active": boolean,"name": string,"project_id": string,"sort_order": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "color": string,"id"?: string,"is_active"?: boolean,"name": string,"sort_order"?: number
+                    "color": string,"id"?: string,"is_active"?: boolean,"name": string,"project_id": string,"sort_order"?: number
                   }
                   Update: {
-                    "color"?: string,"id"?: string,"is_active"?: boolean,"name"?: string,"sort_order"?: number
+                    "color"?: string,"id"?: string,"is_active"?: boolean,"name"?: string,"project_id"?: string,"sort_order"?: number
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "categories_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"event_revisions": {
                   Row: {

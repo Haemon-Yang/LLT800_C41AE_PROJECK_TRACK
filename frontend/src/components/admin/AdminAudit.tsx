@@ -11,13 +11,12 @@ const LIMIT = 200;
 
 export function AdminAudit() {
   const load = useAsync(async () => {
-    const [entries, accounts, projects, categories] = await Promise.all([
+    const [entries, accounts, projects] = await Promise.all([
       api.adminListAudit(LIMIT),
       api.adminListAccounts(),
       api.adminListProjects(),
-      api.listCategories(),
     ]);
-    return { entries, accounts, projects, categories };
+    return { entries, accounts, projects };
   }, []);
 
   const names = useMemo<AuditNames | null>(() => {
@@ -25,7 +24,6 @@ export function AdminAudit() {
     return {
       profile: new Map(load.data.accounts.map((a) => [a.id, a.display_name])),
       project: new Map(load.data.projects.map((p) => [p.id, p.name])),
-      category: new Map(load.data.categories.map((c) => [c.id, c.name])),
     };
   }, [load.data]);
 

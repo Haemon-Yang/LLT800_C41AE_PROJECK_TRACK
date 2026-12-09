@@ -187,13 +187,49 @@ describe('4. 成員無法提權', () => {
     expect(pend.code).toBe('PB403');
   });
 
-  it('只有管理者能改固定類別', async () => {
-    const f = await fails(as(c, w.alice, () => c.query(`insert into public.categories (name, color) values ('x', '#000000')`)));
-    expect(f.code).toBe('42501');
-    // 管理者可以；成員的 UPDATE 在 RLS 下影響 0 列
-    await as(c, w.admin, () => c.query(`insert into public.categories (name, color) values ($1, '#000000')`, [`c-${Date.now()}`]));
-    const u = await as(c, w.alice, () => c.query(`update public.categories set name = 'hacked' where id = $1`, [w.category]));
-    expect(u.rowCount).toBe(0);
+  it('固定類別只有該 project 的成員能改；其他 project 的成員與管理者（非成員）都不行', async () => {
+    // 成員（bob 在 project、不在 otherProject）可新增與改自己 project 的類別
+    await as(c, w.bob, () => c.query(`insert into public.categories (project_id, name, color) values ($1, $2, '#000000')`, [w.project, `c-${Date.now()}`]));
+    const own = await as(c, w.bob, () => c.query(`update public.categories set name = $2 where id = $1`, [w.category, `renamed-${Date.now()}`]));
+    expect(own.rowCount).toBe(1);
+    // 不是成員：新增被 RLS 擋下、更新影響 0 列
+    const ins = await fails(as(c, w.bob, () => c.query(`insert into public.categories (project_id, name, color) values ($1, 'x', '#000000')`, [w.otherProject])));
+    expect(ins.code).toBe('42501');
+    const upd = await as(c, w.bob, () => c.query(`update public.categories set name = 'hacked' where id = $1`, [w.otherCategory]));
+    expect(upd.rowCount).toBe(0);
+    // 管理者不是 otherProject 的成員，也不能改
+    const adminIns = await fails(as(c, w.admin, () => c.query(`insert into public.categories (project_id, name, color) values ($1, 'x', '#000000')`, [w.otherProject])));
+    expect(adminIns.code).toBe('42501');
+    const adminUpd = await as(c, w.admin, () => c.query(`update public.categories set name = 'hacked' where id = $1`, [w.otherCategory]));
+    expect(adminUpd.rowCount).toBe(0);
+  });
+
+  it('類別只讀得到自己所屬 project 的；project_id 不能事後改', async () => {
+    const mine = await as(c, w.bob, () => c.query<{ id: string }>(`select id from public.categories`));
+    expect(mine.rows.map((r) => r.id)).not.toContain(w.otherCategory);
+    expect(mine.rows.map((r) => r.id)).toContain(w.category);
+    const move = await fails(as(c, w.bob, () => c.query(`update public.categories set project_id = $2 where id = $1`, [w.category, w.otherProject])));
+    expect(move.code).toBe('42501');
+  });
+
+  it('同一個 project 內類別名稱不分大小寫不能重複，不同 project 可以同名', async () => {
+    const name = (await c.query<{ name: string }>(`select name from public.categories where id = $1`, [w.category])).rows[0]!.name;
+    const dup = await fails(as(c, w.bob, () => c.query(`insert into public.categories (project_id, name, color) values ($1, $2, '#000000')`, [w.project, name.toUpperCase()])));
+    expect(dup.code).toBe('23505');
+    await as(c, w.alice, () => c.query(`insert into public.categories (project_id, name, color) values ($1, $2, '#000000')`, [w.otherProject, name]));
+  });
+
+  it('類別的新增與修改寫入稽核，記錄 project 與是誰做的', async () => {
+    const r = await as(c, w.bob, () => c.query<{ id: string }>(`insert into public.categories (project_id, name, color) values ($1, $2, '#000000') returning id`, [w.project, `c-${Date.now()}`]));
+    await as(c, w.bob, () => c.query(`update public.categories set is_active = false where id = $1`, [r.rows[0]!.id]));
+    const audit = await c.query<{ actor_id: string; action: string; detail: { project_id: string; is_active: boolean } }>(
+      `select actor_id, action, detail from public.audit_log where target_type = 'category' and target_id = $1 order by id`,
+      [r.rows[0]!.id],
+    );
+    expect(audit.rows.map((a) => [a.actor_id, a.action, a.detail.project_id, a.detail.is_active])).toEqual([
+      [w.bob, 'category.create', w.project, true],
+      [w.bob, 'category.update', w.project, false],
+    ]);
   });
 
   it('管理者核准、改角色可用，且不能對自己動手', async () => {
@@ -665,6 +701,15 @@ describe('版本衝突、欄位約束', () => {
     expect(switched.message).toBe('category_inactive');
   });
 
+  it('別的 project 的類別不能用在這個 project 的事件上', async () => {
+    const created = await fails(createEvent(c, w.alice, w.project, { categoryId: w.otherCategory }));
+    expect(created.code).toBe('PB422');
+    expect(created.message).toBe('category_inactive');
+    const ev = await createEvent(c, w.alice, w.project, { categoryId: w.category });
+    const switched = await fails(updateEvent(c, w.alice, ev.id, 1, { categoryId: w.otherCategory }));
+    expect(switched.message).toBe('category_inactive');
+  });
+
   it('自行輸入的類別會去除前後空白', async () => {
     const ev = await createEvent(c, w.alice, w.project, { custom: '  設計  ' });
     expect(ev.category_custom).toBe('設計');
@@ -735,6 +780,14 @@ describe('6. 匯入：全成功或全不變', () => {
     await importRows(w.alice, [row('對應', { category: name.toUpperCase() })]);
     const ev = await c.query<{ category_id: string | null; category_custom: string | null }>(`select category_id, category_custom from public.events where project_id = $1`, [w.project]);
     expect(ev.rows[0]).toEqual({ category_id: w.category, category_custom: null });
+  });
+
+  it('名稱只對應這個 project 的類別，別的 project 的同名類別當作自行輸入', async () => {
+    const name = `只在別處-${Date.now()}`;
+    await c.query(`update public.categories set name = $2 where id = $1`, [w.otherCategory, name]);
+    await importRows(w.alice, [row('別處類別', { category: name })]);
+    const ev = await c.query<{ category_id: string | null; category_custom: string | null }>(`select category_id, category_custom from public.events where project_id = $1`, [w.project]);
+    expect(ev.rows[0]).toEqual({ category_id: null, category_custom: name });
   });
 
   it('重複列跳過並計數：檔案內重複、與自己既有事件重複；別人的相同內容不算重複', async () => {

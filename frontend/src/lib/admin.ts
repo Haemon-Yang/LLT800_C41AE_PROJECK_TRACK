@@ -55,7 +55,6 @@ export const STATUS_LABELS = { pending: '待核准', approved: '已核准', disa
 export interface AuditNames {
   profile: ReadonlyMap<string, string>;
   project: ReadonlyMap<string, string>;
-  category: ReadonlyMap<string, string>;
 }
 
 const UNKNOWN = '（已不存在或無法辨識）';
@@ -103,13 +102,17 @@ export function describeAudit(entry: AuditEntry, names: AuditNames): string {
       const verb = entry.action === 'project.member_add' ? '加入' : '移出';
       return `${who} 把「${memberName}」${verb} project「${target(names.project)}」`;
     }
+    // 類別屬於 project，管理者不一定是該 project 的成員，所以只說在哪個 project，不顯示類別名稱。
+    // 搬成 per-project 之前的舊紀錄沒有 project_id，就只說做了什麼。
     case 'category.create':
-      return `${who} 新增了固定類別「${target(names.category)}」`;
     case 'category.update': {
+      const projectId = str(detail.project_id);
+      const where = projectId ? ` project「${names.project.get(projectId) ?? UNKNOWN}」的` : '';
+      if (entry.action === 'category.create') return `${who} 新增了${where}固定類別`;
       const now = detail.is_active;
       const was = detail.was_active;
       const change = now === false && was === true ? '（已停用）' : now === true && was === false ? '（已啟用）' : '';
-      return `${who} 修改了固定類別「${target(names.category)}」${change}`;
+      return `${who} 修改了${where}固定類別${change}`;
     }
     case 'tag.create':
       return `${who} 新增了 tag「${str(detail.name) ?? UNKNOWN}」`;

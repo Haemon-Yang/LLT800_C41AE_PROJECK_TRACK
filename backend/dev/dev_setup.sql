@@ -18,15 +18,6 @@ set status = 'approved', role = w.role_name, display_name = w.display, approved_
 from who w
 where p.email = lower(w.email);
 
--- 固定類別
-insert into public.categories (name, color, sort_order) values
-  ('開發', '#0e7c86', 1),
-  ('會議', '#3b6fd4', 2),
-  ('研究', '#8a5cc2', 3),
-  ('文件', '#d98a1f', 4),
-  ('除錯', '#c4493f', 5)
-on conflict ((lower(name))) do nothing;
-
 -- project 與成員（三人都加入，管理者也要是成員才看得到事件）
 insert into public.projects (name) values ('Project Board')
 on conflict ((lower(name))) do nothing;
@@ -36,6 +27,14 @@ select pr.id, p.id
 from public.projects pr, public.profiles p
 where lower(pr.name) = 'project board' and p.status = 'approved'
 on conflict do nothing;
+
+-- 固定類別（每個 project 各一份；這裡只給開發用的 Project Board 一組預設）
+insert into public.categories (project_id, name, color, sort_order)
+select pr.id, c.name, c.color, c.sort_order
+from public.projects pr,
+  (values ('開發', '#0e7c86', 1), ('會議', '#3b6fd4', 2), ('研究', '#8a5cc2', 3), ('文件', '#d98a1f', 4), ('除錯', '#c4493f', 5)) as c(name, color, sort_order)
+where lower(pr.name) = 'project board'
+on conflict (project_id, (lower(name))) do nothing;
 
 -- 檢查：應該看到三個已核准的帳號
 select email, role, status from public.profiles order by email;

@@ -9,7 +9,7 @@ export interface AppData {
   requestedProjectId: string | null;
   /** 我所屬的全部 project。 */
   projects: Project[];
-  /** 目前檢視的 project；沒有加入任何 project 時是 null（其餘資料為空）。 */
+  /** 目前檢視的 project；沒有加入任何 project 時是 null（其餘資料為空）。類別也是這個 project 的。 */
   project: Project | null;
   users: Member[];
   categories: Category[];
@@ -38,11 +38,12 @@ export async function loadAppData(
   to: DateString,
   includeOwnDeleted: boolean,
 ): Promise<AppData> {
-  const [me, projects, categories] = await Promise.all([api.getCurrentUser(), api.listMyProjects(), api.listCategories()]);
+  const [me, projects] = await Promise.all([api.getCurrentUser(), api.listMyProjects()]);
   const project = projects.find((p) => p.id === requestedProjectId) ?? projects[0] ?? null;
-  if (!project) return { me, requestedProjectId, projects, project, users: [], categories, tags: [], events: [] };
-  const [users, tags, events] = await Promise.all([
+  if (!project) return { me, requestedProjectId, projects, project, users: [], categories: [], tags: [], events: [] };
+  const [users, categories, tags, events] = await Promise.all([
     api.listUsers(project.id),
+    api.listCategories(project.id),
     api.listTags(project.id),
     api.listEvents({ project_id: project.id, from, to, include_own_deleted: includeOwnDeleted }),
   ]);

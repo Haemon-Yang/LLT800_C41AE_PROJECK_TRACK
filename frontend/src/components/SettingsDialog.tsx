@@ -7,6 +7,7 @@ interface SettingsDialogProps {
   /** 目前有沒有 project（沒有 project 時，和 project 有關的設定用不了）。 */
   hasProject: boolean;
   onOpenTags: () => void;
+  onOpenCategories: () => void;
   onOpenAdmin: () => void;
   onClose: () => void;
 }
@@ -32,8 +33,8 @@ interface Section {
   run: () => void;
 }
 
-/** 設定。依身分顯示不同區塊；目前所有已核准的成員都有「管理 tag」，管理者專屬的區塊之後加在這裡。 */
-export function SettingsDialog({ user, hasProject, onOpenTags, onOpenAdmin, onClose }: SettingsDialogProps) {
+/** 設定。依身分顯示不同區塊；所有已核准的成員都有「管理 tag」與「管理固定類別」，管理者專屬的區塊放在管理者功能。 */
+export function SettingsDialog({ user, hasProject, onOpenTags, onOpenCategories, onOpenAdmin, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -51,10 +52,20 @@ export function SettingsDialog({ user, hasProject, onOpenTags, onOpenAdmin, onCl
       run: onOpenTags,
     },
     {
+      id: 'categories',
+      group: 'general',
+      title: '管理固定類別',
+      description: '每個 project 有自己的一組固定類別，同一個 project 的成員都可以新增、改名、停用；不影響其他 project。',
+      actionLabel: '開啟',
+      visible: () => true,
+      unavailable: (has) => (has ? null : '你還沒有加入任何 project'),
+      run: onOpenCategories,
+    },
+    {
       id: 'admin',
       group: 'admin',
       title: '帳號管理',
-      description: '建立帳號、核准、停用、啟用帳號與改角色；管理 project 成員與固定類別；查看稽核紀錄。',
+      description: '建立帳號、核准、停用、啟用帳號與改角色；管理 project 與成員；查看稽核紀錄。',
       actionLabel: '開啟',
       // 只是隱藏入口；資料庫對非管理者的呼叫一律拒絕。
       visible: (u) => u.role === 'admin',

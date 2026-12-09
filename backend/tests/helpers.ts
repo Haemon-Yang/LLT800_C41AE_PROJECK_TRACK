@@ -85,8 +85,12 @@ export interface World {
   project: string;
   /** 只有 alice 的 project，bob 不是成員。 */
   otherProject: string;
+  /** project 的啟用中類別。 */
   category: string;
+  /** project 的已停用類別。 */
   inactiveCategory: string;
+  /** otherProject 的類別（project 的事件不能用）。 */
+  otherCategory: string;
 }
 
 async function addUser(c: pg.Client, name: string): Promise<string> {
@@ -124,10 +128,11 @@ export async function createWorld(c: pg.Client): Promise<World> {
   // pending 也加進 project：證明即使是成員，未核准也讀不到。
   await c.query(`insert into public.project_members (project_id, user_id) values ($1, $2)`, [project, pending]);
 
-  const category = (await c.query<{ id: string }>(`insert into public.categories (name, color) values ($1, '#0e7c86') returning id`, [`c-${randomUUID()}`])).rows[0]!.id;
-  const inactiveCategory = (await c.query<{ id: string }>(`insert into public.categories (name, color, is_active) values ($1, '#8c8c8c', false) returning id`, [`c-${randomUUID()}`])).rows[0]!.id;
+  const category = (await c.query<{ id: string }>(`insert into public.categories (project_id, name, color) values ($1, $2, '#0e7c86') returning id`, [project, `c-${randomUUID()}`])).rows[0]!.id;
+  const inactiveCategory = (await c.query<{ id: string }>(`insert into public.categories (project_id, name, color, is_active) values ($1, $2, '#8c8c8c', false) returning id`, [project, `c-${randomUUID()}`])).rows[0]!.id;
+  const otherCategory = (await c.query<{ id: string }>(`insert into public.categories (project_id, name, color) values ($1, $2, '#a05a00') returning id`, [otherProject, `c-${randomUUID()}`])).rows[0]!.id;
 
-  return { admin, admin2, alice, bob, pending, disabled, project, otherProject, category, inactiveCategory };
+  return { admin, admin2, alice, bob, pending, disabled, project, otherProject, category, inactiveCategory, otherCategory };
 }
 
 export interface EventOverrides {

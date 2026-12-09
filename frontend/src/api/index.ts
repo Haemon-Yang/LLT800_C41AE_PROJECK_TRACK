@@ -37,7 +37,12 @@ export interface Api {
   listMyProjects(): Promise<Project[]>;
   /** 指定 project 已核准的成員（可顯示在時間軸上），只有 id 與 display_name。不是成員時丟出 forbidden。 */
   listUsers(projectId: string): Promise<Member[]>;
-  listCategories(): Promise<Category[]>;
+  /** 指定 project 的固定類別（每個 project 各有一份）。不是成員時看不到任何類別。 */
+  listCategories(projectId: string): Promise<Category[]>;
+  /** 新增這個 project 的固定類別；任何 project 成員都可以，名稱在 project 內不分大小寫不可重複。 */
+  createCategory(projectId: string, input: CategoryInput): Promise<void>;
+  /** 改名、換色、調順序、停用或啟用；沒有刪除（已被事件使用的類別不能消失）。 */
+  updateCategory(id: string, input: Partial<CategoryInput>): Promise<void>;
   /** 指定 project 的共用 tag。不是成員時看不到任何 tag。 */
   listTags(projectId: string): Promise<Tag[]>;
   /** 新增 tag；同名（不分大小寫）已存在時回傳既有的。任何 project 成員都可以。 */
@@ -89,8 +94,6 @@ export interface Api {
   adminListProjectLeads(projectId: string): Promise<string[]>;
   /** 設定或取消 lead；對象必須是該 project 已核准的成員。 */
   adminSetProjectLead(projectId: string, userId: string, isLead: boolean): Promise<void>;
-  adminCreateCategory(input: CategoryInput): Promise<void>;
-  adminUpdateCategory(id: string, input: Partial<CategoryInput>): Promise<void>;
   /** 最近的稽核紀錄，新的在前。 */
   adminListAudit(limit: number): Promise<AuditEntry[]>;
 }
@@ -112,7 +115,7 @@ export const api: Api = {
   getCurrentUser: () => impl().getCurrentUser(),
   listMyProjects: () => impl().listMyProjects(),
   listUsers: (projectId) => impl().listUsers(projectId),
-  listCategories: () => impl().listCategories(),
+  listCategories: (projectId) => impl().listCategories(projectId),
   listTags: (projectId) => impl().listTags(projectId),
   createTag: (projectId, name) => impl().createTag(projectId, name),
   renameTag: (id, name) => impl().renameTag(id, name),
@@ -141,7 +144,7 @@ export const api: Api = {
   adminListProjectMembers: (projectId) => impl().adminListProjectMembers(projectId),
   adminAddProjectMember: (projectId, userId) => impl().adminAddProjectMember(projectId, userId),
   adminRemoveProjectMember: (projectId, userId) => impl().adminRemoveProjectMember(projectId, userId),
-  adminCreateCategory: (input) => impl().adminCreateCategory(input),
-  adminUpdateCategory: (id, input) => impl().adminUpdateCategory(id, input),
+  createCategory: (projectId, input) => impl().createCategory(projectId, input),
+  updateCategory: (id, input) => impl().updateCategory(id, input),
   adminListAudit: (limit) => impl().adminListAudit(limit),
 };
