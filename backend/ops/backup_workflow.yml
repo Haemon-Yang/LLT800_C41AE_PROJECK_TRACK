@@ -1,0 +1,59 @@
+# 這是 private 備份 repo 的排程範本。
+# 使用方式：把整份內容放進 private repo `LLT800_PROJECK_TRACK_data_bck` 的 `.github/workflows/backup.yml`。
+# 需要的 secrets（設在 private repo 的 Settings > Secrets and variables > Actions）：
+#   SUPABASE_URL、SUPABASE_SECRET_KEY
+# 備份資料與 log 只留在 private repo。這個檔案放在 public repo 只是範本，不含任何秘密。
+
+name: backup
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # 每天 UTC 02:17（台灣 10:17）
+  workflow_dispatch: {}
+
+permissions:
+  contents: write # 只用來把備份 commit 回這個 private repo
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 取得 private repo（存放備份資料）
+        uses: actions/checkout@v4
+
+      - name: 取得備份腳本（來自 public repo，不需要權杖）
+        uses: actions/checkout@v4
+        with:
+          repository: Haemon-Yang/LLT800_C41AE_PROJECK_TRACK
+          ref: main
+          path: scripts_src
+          sparse-checkout: backend/scripts/backup.py
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 備份（只印表名與筆數，不印資料內容）
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python scripts_src/backend/scripts/backup.py data
+
+      # manifest.json 有匯出時間，所以每天都會有一筆 commit；這也讓 repo 保持有活動
+      - name: commit 並推回 private repo
+        run: |
+          git config user.name "backup-bot"
+          git config user.email "backup-bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "資料沒有變動，不 commit"
+          else
+            git commit -m "backup $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
