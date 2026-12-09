@@ -427,10 +427,8 @@ export function AssignView({ items, users, today, meId, canAssign, onAssign, onC
           users={users}
           onClose={() => setSelectedId(null)}
           onChanged={onChanged}
-          onOpenEvent={(id, mode) => {
-            setSelectedId(null);
-            onOpenEvent(id, mode);
-          }}
+          // 指派詳細不關：事件視窗疊在上面，返回或關閉後就回到這個詳細。
+          onOpenEvent={onOpenEvent}
         />
       )}
     </>
