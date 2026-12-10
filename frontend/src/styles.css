@@ -511,7 +511,10 @@ input, textarea, select { font: inherit; }
 .records-table { width: 100%; border-collapse: collapse; }
 .records-table th, .records-table td { vertical-align: top; }
 .sort-button { border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit; cursor: pointer; padding: 0; }
-.cell-clamp { max-width: 260px; display: table-cell; }
+.cell-clamp { min-width: 9em; max-width: 260px; display: table-cell; }
+.records-table .category-chip, .records-table .category-chip .plain-text { white-space: nowrap; word-break: keep-all; }
+.records-table .event-tags, .records-table .event-tags .plain-text { white-space: nowrap; word-break: keep-all; }
+.event-tags svg { flex: none; }
 .cell-clamp { max-height: 4.5em; overflow: hidden; }
 .row-actions { white-space: nowrap; }
 .row-deleted td { color: var(--ink-soft); text-decoration: line-through; }
@@ -575,6 +578,18 @@ input, textarea, select { font: inherit; }
 .recent-list, .entry-list { list-style: none; margin: 0; padding: 0; }
 .list-item-who { flex: none; min-width: 5em; font-weight: 600; }
 .recent-list .list-item { align-items: baseline; }
+/* 最近的事件：標題列與資料列共用同一組欄寬 */
+.recent-row { display: grid; grid-template-columns: 96px minmax(70px, 0.8fr) 150px minmax(90px, 1.4fr) 104px minmax(60px, 0.7fr); gap: 8px; align-items: center; }
+.recent-row > * { min-width: 0; overflow-wrap: anywhere; }
+.recent-row .category-chip { justify-self: start; }
+.recent-list .list-head { text-align: left; }
+.recent-list .list-head > span:last-child { flex: none; text-align: left; }
+.recent-row .list-item-date { width: auto; }
+.recent-row .list-item-who { min-width: 0; }
+.recent-row .status-pair { flex-wrap: wrap; gap: 4px; }
+.category-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 1px 8px; border-radius: 999px; font-size: 13px; background: color-mix(in srgb, var(--chip) 14%, #fff); border: 1px solid color-mix(in srgb, var(--chip) 40%, #fff); }
+.category-chip .legend-dot { flex: none; width: 10px; height: 10px; background: var(--chip); }
+.event-tags { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; color: var(--ink-soft); }
 .day-group { margin-bottom: 16px; }
 .day-title { margin: 0 0 8px; font-size: 15px; color: var(--primary); }
 .entry { padding: 10px 12px; margin-bottom: 8px; background: var(--paper); border: 1px solid var(--border); border-radius: 10px; }

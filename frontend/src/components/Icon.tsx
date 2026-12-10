@@ -31,7 +31,8 @@ export type IconName =
   | 'unlock'
   | 'circle'
   | 'progress'
-  | 'sort';
+  | 'sort'
+  | 'tag';
 
 const SHAPES: Record<IconName, React.ReactNode> = {
   overview: (
@@ -118,6 +119,12 @@ const SHAPES: Record<IconName, React.ReactNode> = {
     </>
   ),
   sort: <path d="M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4" />,
+  tag: (
+    <>
+      <path d="M3 12.2V4a1 1 0 011-1h8.2a1 1 0 01.7.3l8 8a1 1 0 010 1.4l-8.2 8.2a1 1 0 01-1.4 0l-8-8a1 1 0 01-.3-.7z" />
+      <circle cx="8" cy="8" r="1.4" />
+    </>
+  ),
   detail: (
     <>
       <circle cx="12" cy="12" r="9" />

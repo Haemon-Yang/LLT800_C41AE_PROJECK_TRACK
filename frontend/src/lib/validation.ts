@@ -6,6 +6,8 @@ import type { AgileStatus, BasicStatus, DateString, EventLink } from '../types';
 
 export interface EventFields {
   event_date: string;
+  /** 沒給就不檢查（舊呼叫端）。 */
+  title?: string;
   what: string;
   result: string;
   motivation: string;
@@ -19,7 +21,7 @@ export interface EventFields {
   links?: readonly EventLink[];
 }
 
-export type FieldName = 'event_date' | 'what' | 'result' | 'motivation' | 'category_custom' | 'tag_names' | 'due_date' | 'status_basic' | 'status_agile' | 'links';
+export type FieldName = 'event_date' | 'title' | 'what' | 'result' | 'motivation' | 'category_custom' | 'tag_names' | 'due_date' | 'status_basic' | 'status_agile' | 'links';
 export type FieldErrors = Partial<Record<FieldName, string>>;
 
 const BASIC_VALUES: readonly BasicStatus[] = ['todo', 'doing', 'done'];
@@ -48,6 +50,8 @@ export function validateEventFields(fields: EventFields, today: DateString): Fie
   } else if (fields.event_date > addDays(today, FUTURE_DAYS_ALLOWED)) {
     errors.event_date = '日期不可晚於今天';
   }
+
+  if ((fields.title ?? '').length > LIMITS.title) errors.title = `「標題」最多 ${LIMITS.title} 字`;
 
   if (fields.what.trim() === '') errors.what = '「做了什麼」為必填';
   else if (fields.what.length > LIMITS.what) errors.what = `「做了什麼」最多 ${LIMITS.what} 字`;

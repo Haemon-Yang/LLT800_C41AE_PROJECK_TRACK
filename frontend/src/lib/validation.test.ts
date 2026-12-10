@@ -17,6 +17,12 @@ describe('validateEventFields', () => {
     expect(validateEventFields(valid, TODAY)).toEqual({});
   });
 
+  it('accepts an empty title and up to 100 characters, rejects longer', () => {
+    expect(validateEventFields({ ...valid, title: '' }, TODAY)).toEqual({});
+    expect(validateEventFields({ ...valid, title: 'a'.repeat(LIMITS.title) }, TODAY)).toEqual({});
+    expect(validateEventFields({ ...valid, title: 'a'.repeat(LIMITS.title + 1) }, TODAY).title).toBeDefined();
+  });
+
   it('accepts today but rejects a future date', () => {
     expect(validateEventFields({ ...valid, event_date: TODAY }, TODAY)).toEqual({});
     expect(validateEventFields({ ...valid, event_date: '2026-12-05' }, TODAY).event_date).toBeDefined();

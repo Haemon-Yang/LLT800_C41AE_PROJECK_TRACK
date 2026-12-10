@@ -32,6 +32,7 @@ export const VALIDATION_MESSAGES: Readonly<Record<string, string>> = {
   what_too_long: '「做了什麼」太長',
   result_too_long: '「成果」太長',
   motivation_too_long: '「動機」太長',
+  title_too_long: '「標題」太長（最多 100 字）',
   category_conflict: '類別不可同時有固定與自行輸入',
   category_inactive: '類別不存在或已停用',
   category_blank: '類別不可只有空白',

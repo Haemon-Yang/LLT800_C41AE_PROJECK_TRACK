@@ -15,13 +15,14 @@ import {
 import { validateEventFields } from '../lib/validation';
 import { Block } from './Block';
 import { ConfirmDialog, deleteMessage } from './ConfirmDialog';
+import { CategoryChip, TagList } from './EventMarks';
 import { Icon } from './Icon';
 import { StatusPair } from './StatusBadge';
 import { ImportDialog } from './ImportDialog';
 import type { PanelContext } from './EventPanel';
 import type { EventRecord } from '../types';
 
-type SortKey = 'event_date' | 'due_date' | 'status_basic' | 'user' | 'what' | 'result' | 'motivation' | 'category' | 'tags';
+type SortKey = 'event_date' | 'due_date' | 'status_basic' | 'user' | 'title' | 'what' | 'result' | 'motivation' | 'category' | 'tags';
 interface Sort {
   key: SortKey;
   direction: 'asc' | 'desc';
@@ -32,6 +33,7 @@ const COLUMNS: readonly { key: SortKey; label: string }[] = [
   { key: 'due_date', label: '期限' },
   { key: 'status_basic', label: '狀態' },
   { key: 'user', label: '人員' },
+  { key: 'title', label: '標題' },
   { key: 'what', label: '做了什麼' },
   { key: 'result', label: '成果' },
   { key: 'motivation', label: '動機' },
@@ -73,6 +75,8 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
           return ctx.usersById.get(event.user_id)?.display_name ?? '';
         case 'category':
           return categoryLabel(event, ctx.categoriesById) ?? '';
+        case 'title':
+          return event.title;
         case 'tags':
           return event.tag_ids.flatMap((id) => ctx.tagsById.get(id)?.name ?? []).join(',');
         case 'due_date':
@@ -267,11 +271,16 @@ export function RecordsView({ events, ctx, onOpen, onChanged }: RecordsViewProps
                     <StatusPair basic={event.status_basic} agile={event.status_agile} />
                   </td>
                   <td>{ctx.usersById.get(event.user_id)?.display_name ?? ''}</td>
+                  <td className="plain-text cell-clamp">{event.title === '' ? <span className="muted">—</span> : event.title}</td>
                   <td className="plain-text cell-clamp">{event.what}</td>
                   <td className="plain-text cell-clamp">{event.result}</td>
                   <td className="plain-text cell-clamp">{event.motivation}</td>
-                  <td>{categoryLabel(event, ctx.categoriesById) ?? <span className="muted">未分類</span>}</td>
-                  <td>{event.tag_ids.flatMap((id) => ctx.tagsById.get(id)?.name ?? []).join('、')}</td>
+                  <td>
+                    <CategoryChip event={event} categoriesById={ctx.categoriesById} />
+                  </td>
+                  <td>
+                    <TagList names={event.tag_ids.flatMap((id) => ctx.tagsById.get(id)?.name ?? [])} />
+                  </td>
                   <td className="row-actions">
                     <button type="button" className="icon-button" aria-label={`查看詳細：${event.event_date}`} title="詳細與修改歷史" onClick={() => onOpen(event.id)}>
                       <Icon name="detail" size={18} />
@@ -364,6 +373,9 @@ function EditableRow({ draft, categoryListId, error, onChange, onSubmit, actions
           <StatusPair basic={draft.status_basic} agile={draft.status_agile} />
         </td>
         <td>{ownerLabel ?? ''}</td>
+        <td>
+          <input aria-label="標題" value={draft.title} onChange={set('title')} onKeyDown={onEnter} />
+        </td>
         <td>
           <input aria-label="做了什麼" value={draft.what} onChange={set('what')} onKeyDown={onEnter} />
         </td>

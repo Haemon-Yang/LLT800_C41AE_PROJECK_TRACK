@@ -34,6 +34,7 @@ function ev(id: string, patch: Partial<EventRecord>): EventRecord {
     project_id: 'p1',
     user_id: 'a',
     event_date: '2026-12-01',
+    title: '',
     what: 'w',
     result: '',
     motivation: '',

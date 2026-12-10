@@ -1,8 +1,9 @@
 import type { Lookups } from '../appData';
-import { categoryLabel } from '../lib/draft';
 import { truncate } from '../lib/format';
 import { summarizeByUser } from '../lib/summary';
 import { Block } from './Block';
+import { CategoryChip, TagList } from './EventMarks';
+import { StatusPair } from './StatusBadge';
 import type { EventRecord, Member } from '../types';
 
 const RECENT_COUNT = 8;
@@ -58,16 +59,31 @@ export function Overview({ users, events, lookups, from, to, onOpen, onOpenMany 
 
       <Block title="最近的事件" subtitle={`最新 ${RECENT_COUNT} 筆`}>
         <ul className="recent-list">
-          {recent.map((event) => (
-            <li key={event.id}>
-              <button type="button" className="list-item" onClick={() => onOpen(event.id)}>
-                <span className="list-item-date">{event.event_date}</span>
-                <span className="list-item-who">{lookups.usersById.get(event.user_id)?.display_name ?? ''}</span>
-                <span className="plain-text list-item-what">{truncate(event.what, 80)}</span>
-                <span className="muted">{categoryLabel(event, lookups.categoriesById) ?? '未分類'}</span>
-              </button>
-            </li>
-          ))}
+          <li className="list-head recent-row" aria-hidden="true">
+            <span>日期</span>
+            <span>人員</span>
+            <span>狀態</span>
+            <span>標題</span>
+            <span>類別</span>
+            <span />
+          </li>
+          {recent.map((event) => {
+            const tagNames = event.tag_ids.flatMap((id) => lookups.tagsById.get(id)?.name ?? []);
+            return (
+              <li key={event.id}>
+                <button type="button" className="list-item recent-row" onClick={() => onOpen(event.id)}>
+                  <span className="list-item-date">{event.event_date}</span>
+                  <span className="list-item-who">{lookups.usersById.get(event.user_id)?.display_name ?? ''}</span>
+                  <StatusPair basic={event.status_basic} agile={event.status_agile} />
+                  <span className={event.title === '' ? 'plain-text list-item-what muted' : 'plain-text list-item-what'}>
+                    {event.title === '' ? truncate(event.what, 80) : event.title}
+                  </span>
+                  <CategoryChip event={event} categoriesById={lookups.categoriesById} />
+                  <TagList names={tagNames} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </Block>
     </>

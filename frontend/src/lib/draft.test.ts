@@ -35,9 +35,10 @@ describe('resolveCategory', () => {
 
 describe('draftToInput', () => {
   it('builds an API input from a draft', () => {
-    const draft = { ...emptyDraft('2026-12-01'), what: 'x', category_text: '開發', tags_text: 'a, b' };
+    const draft = { ...emptyDraft('2026-12-01'), title: '  標題  ', what: 'x', category_text: '開發', tags_text: 'a, b' };
     expect(draftToInput(draft, categories)).toEqual({
       event_date: '2026-12-01',
+      title: '標題',
       what: 'x',
       result: '',
       motivation: '',

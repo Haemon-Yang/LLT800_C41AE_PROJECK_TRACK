@@ -137,7 +137,7 @@ export function Timeline({
                     <strong>{categoryLabel(event, categoriesById) ?? '未分類'}</strong>
                     {event.deleted_at !== null && <span className="muted">（已刪除）</span>}
                     <br />
-                    {truncate(event.what, 60)}
+                    {event.title === '' ? truncate(event.what, 60) : truncate(event.title, 60)}
                     {event.result !== '' && (
                       <>
                         <br />

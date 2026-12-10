@@ -65,6 +65,8 @@ export interface EventRow {
   project_id: string;
   user_id: string;
   event_date: DateString;
+  /** 標題：一句話概括，選填（舊事件為空字串），最多 100 字。 */
+  title: string;
   what: string;
   result: string;
   motivation: string;
@@ -95,6 +97,7 @@ export interface EventRecord extends EventRow {
 /** 新增或修改事件時送出的內容。tag 以名稱給，只會掛在擁有者自己的 tag 上。 */
 export interface EventInput {
   event_date: DateString;
+  title: string;
   what: string;
   result: string;
   motivation: string;
@@ -111,6 +114,8 @@ export type ChangeType = 'create' | 'update' | 'delete' | 'restore';
 
 export interface EventSnapshot {
   event_date: DateString;
+  /** 加入標題之前的舊版本快照沒有。 */
+  title?: string;
   /** 以下四個欄位在加入工作項目功能之前的舊版本快照沒有。 */
   due_date?: DateString | null;
   status_basic?: BasicStatus;
@@ -147,6 +152,7 @@ export interface EventQuery {
 /** 匯入匯出檔案中的一筆事件（見 docs/data_model.md）。category 空字串代表未分類。 */
 export interface ImportRow {
   event_date: DateString;
+  title: string;
   what: string;
   result: string;
   motivation: string;

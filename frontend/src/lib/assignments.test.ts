@@ -175,7 +175,7 @@ describe('graph', () => {
 
 describe('events as assignments', () => {
   const base: EventRecord = {
-    id: 'e1', project_id: 'p', user_id: 'lead', event_date: '2026-12-01', what: 'W', result: 'R', motivation: '',
+    id: 'e1', project_id: 'p', user_id: 'lead', event_date: '2026-12-01', title: '', what: 'W', result: 'R', motivation: '',
     category_id: null, category_custom: null, due_date: null, status_basic: 'todo', status_agile: 'new', links: [],
     assignee_id: 'a', assigned_date: '2026-12-02', full_control: false, revision: 1, created_at: '', updated_at: '',
     deleted_at: null, tag_ids: [],

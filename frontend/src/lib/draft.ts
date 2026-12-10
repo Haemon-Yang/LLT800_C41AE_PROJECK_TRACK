@@ -4,6 +4,7 @@ import type { AgileStatus, BasicStatus, Category, DateString, EventInput, EventL
 
 export interface EventDraft {
   event_date: DateString;
+  title: string;
   what: string;
   result: string;
   motivation: string;
@@ -23,6 +24,7 @@ export interface EventDraft {
 export function emptyDraft(date: DateString): EventDraft {
   return {
     event_date: date,
+    title: '',
     what: '',
     result: '',
     motivation: '',
@@ -72,6 +74,7 @@ export function eventToDraft(
   });
   return {
     event_date: event.event_date,
+    title: event.title,
     what: event.what,
     result: event.result,
     motivation: event.motivation,
@@ -126,6 +129,7 @@ export function draftToInput(
 ): EventInput {
   return {
     event_date: draft.event_date,
+    title: draft.title.trim(),
     what: draft.what,
     result: draft.result,
     motivation: draft.motivation,

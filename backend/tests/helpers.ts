@@ -137,6 +137,7 @@ export async function createWorld(c: pg.Client): Promise<World> {
 
 export interface EventOverrides {
   date?: string;
+  title?: string;
   what?: string;
   result?: string;
   motivation?: string;
@@ -157,6 +158,7 @@ export interface EventJson {
   project_id: string;
   user_id: string;
   event_date: string;
+  title: string;
   what: string;
   result: string;
   motivation: string;
@@ -177,8 +179,8 @@ export interface EventJson {
 export async function createEvent(c: pg.Client, who: string, project: string, o: EventOverrides = {}): Promise<EventJson> {
   const r = await as(c, who, () =>
     c.query<{ e: EventJson }>(
-      `select public.create_event($1::uuid, $2::date, $3, $4, $5, $6::uuid, $7, $8::text[], $9::date, $10, $11, $12::jsonb, $13::date) as e`,
-      [project, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? [], o.due ?? null, o.basic ?? 'done', o.agile ?? 'closed', JSON.stringify(o.links ?? []), o.today ?? null],
+      `select public.create_event($1::uuid, $2::date, $3, $4, $5, $6::uuid, $7, $8::text[], $9::date, $10, $11, $12::jsonb, $13::date, $14) as e`,
+      [project, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? [], o.due ?? null, o.basic ?? 'done', o.agile ?? 'closed', JSON.stringify(o.links ?? []), o.today ?? null, o.title ?? ''],
     ),
   );
   return r.rows[0]!.e;
@@ -187,8 +189,8 @@ export async function createEvent(c: pg.Client, who: string, project: string, o:
 export async function updateEvent(c: pg.Client, who: string, id: string, revision: number, o: EventOverrides = {}): Promise<EventJson> {
   const r = await as(c, who, () =>
     c.query<{ e: EventJson }>(
-      `select public.update_event($1::uuid, $2::int, $3::date, $4, $5, $6, $7::uuid, $8, $9::text[], $10::date, $11, $12, $13::jsonb, $14::date) as e`,
-      [id, revision, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? [], o.due ?? null, o.basic ?? 'done', o.agile ?? 'closed', JSON.stringify(o.links ?? []), o.today ?? null],
+      `select public.update_event($1::uuid, $2::int, $3::date, $4, $5, $6, $7::uuid, $8, $9::text[], $10::date, $11, $12, $13::jsonb, $14::date, $15) as e`,
+      [id, revision, o.date ?? '2020-01-02', o.what ?? '做了什麼', o.result ?? '', o.motivation ?? '', o.categoryId ?? null, o.custom ?? null, o.tags ?? [], o.due ?? null, o.basic ?? 'done', o.agile ?? 'closed', JSON.stringify(o.links ?? []), o.today ?? null, o.title ?? null],
     ),
   );
   return r.rows[0]!.e;

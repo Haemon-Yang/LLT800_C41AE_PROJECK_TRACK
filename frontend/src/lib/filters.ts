@@ -117,7 +117,7 @@ export function applyFilters(
     }
 
     if (needle !== '') {
-      const haystack = `${event.what}\n${event.result}\n${event.motivation}`.toLowerCase();
+      const haystack = `${event.title}\n${event.what}\n${event.result}\n${event.motivation}`.toLowerCase();
       if (!haystack.includes(needle)) return false;
     }
     return true;

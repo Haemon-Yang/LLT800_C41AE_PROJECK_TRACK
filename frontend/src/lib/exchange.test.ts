@@ -12,8 +12,8 @@ import type { ExportRow, ImportRow } from '../types';
 const TODAY = '2026-12-04';
 
 const rows: ImportRow[] = [
-  { event_date: '2026-12-01', what: '含逗號, 與 "引號"', result: '第一行\n第二行', motivation: '', category: '開發', tags: ['a', 'b'], due_date: '2026-12-20', status_basic: 'doing', status_agile: 'active', links: [{ url: 'https://example.com/a', title: '設計稿' }, { url: 'https://example.com/b', title: '' }] },
-  { event_date: '2026-11-30', what: '無類別', result: '', motivation: '原因', category: '', tags: [], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
+  { event_date: '2026-12-01', title: '第一筆', what: '含逗號, 與 "引號"', result: '第一行\n第二行', motivation: '', category: '開發', tags: ['a', 'b'], due_date: '2026-12-20', status_basic: 'doing', status_agile: 'active', links: [{ url: 'https://example.com/a', title: '設計稿' }, { url: 'https://example.com/b', title: '' }] },
+  { event_date: '2026-11-30', title: '', what: '無類別', result: '', motivation: '原因', category: '', tags: [], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
 ];
 
 const exportRows: ExportRow[] = rows.map((r, i) => ({ ...r, owner: i === 0 ? 'bot1' : 'Haemon', assignee: i === 0 ? 'bot2' : '' }));
@@ -55,7 +55,7 @@ describe('parseCsvImport', () => {
     const result = parseCsvImport(text, TODAY);
     expect(result.errors).toEqual([]);
     expect(result.rows).toEqual([
-      { event_date: '2026-12-01', what: 'x', result: '', motivation: '', category: '開發', tags: ['t1', 't2'], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
+      { event_date: '2026-12-01', title: '', what: 'x', result: '', motivation: '', category: '開發', tags: ['t1', 't2'], due_date: '', status_basic: 'done', status_agile: 'closed', links: [] },
     ]);
   });
 
@@ -68,7 +68,7 @@ describe('parseCsvImport', () => {
 
 describe('parseJsonImport', () => {
   it('rejects unknown schema_version without guessing', () => {
-    const result = parseJsonImport(JSON.stringify({ schema_version: 4, events: [] }), TODAY);
+    const result = parseJsonImport(JSON.stringify({ schema_version: 5, events: [] }), TODAY);
     expect(result.rows).toEqual([]);
     expect(result.errors[0]).toMatchObject({ row: 0 });
   });
@@ -162,10 +162,10 @@ describe('schema version 2 fields', () => {
 describe('schema version 3 (owner and assignee, read only)', () => {
   it('exports who owns and who was assigned, in the last two CSV columns', () => {
     const lines = exportCsv(exportRows).replace(/^﻿/, '').split('\r\n');
-    expect(lines[0]).toBe('event_date,what,result,motivation,category,tags,due_date,status_basic,status_agile,links,owner,assignee');
+    expect(lines[0]).toBe('event_date,title,what,result,motivation,category,tags,due_date,status_basic,status_agile,links,owner,assignee');
     expect(lines[1]?.endsWith(',bot1,bot2')).toBe(true);
     const json = JSON.parse(exportJson(exportRows, '')) as { schema_version: number; events: ExportRow[] };
-    expect(json.schema_version).toBe(3);
+    expect(json.schema_version).toBe(4);
     expect(json.events[0]).toMatchObject({ owner: 'bot1', assignee: 'bot2' });
   });
 
@@ -191,5 +191,26 @@ describe('error messages say what is actually wrong', () => {
     const message = parseJsonImport(text, TODAY).errors[0]?.message ?? '';
     expect(message).toContain('JSON 語法錯誤');
     expect(message).toMatch(/第 \d+ 行/);
+  });
+});
+
+describe('title column', () => {
+  it('still imports a version 3 CSV (no title column) with an empty title', () => {
+    const text = 'event_date,what,result,motivation,category,tags,due_date,status_basic,status_agile,links,owner,assignee\n2026-12-01,舊檔,,,,,,doing,active,,bot1,';
+    const result = parseCsvImport(text, TODAY);
+    expect(result.errors).toEqual([]);
+    expect(result.rows[0]).toMatchObject({ title: '', what: '舊檔', status_basic: 'doing', status_agile: 'active' });
+  });
+
+  it('reads the title from a version 4 CSV by header position', () => {
+    const text = 'event_date,title,what,result,motivation,category,tags,due_date,status_basic,status_agile,links\n2026-12-01,標題,內容,,,,,,done,closed,';
+    const result = parseCsvImport(text, TODAY);
+    expect(result.errors).toEqual([]);
+    expect(result.rows[0]).toMatchObject({ title: '標題', what: '內容' });
+  });
+
+  it('rejects a title longer than 100 characters', () => {
+    const body = { schema_version: 4, events: [{ event_date: '2026-12-01', title: 'a'.repeat(101), what: 'x' }] };
+    expect(parseJsonImport(JSON.stringify(body), TODAY).errors.map((e) => e.message).join()).toContain('title');
   });
 });

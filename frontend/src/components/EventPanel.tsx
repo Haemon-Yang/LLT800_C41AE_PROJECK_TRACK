@@ -260,6 +260,8 @@ function EventDetail({ event, ctx, panel, onNavigate, onClose, onChanged }: Even
       )}
       {isDeleted && <p className="notice notice-warn">這筆事件已標記刪除。</p>}
       <dl className="detail-grid">
+        <dt>標題</dt>
+        <dd className="plain-text">{event.title === '' ? <span className="muted">（沒有標題）</span> : event.title}</dd>
         <dt>開始日</dt>
         <dd>{event.event_date}</dd>
         <dt>期限</dt>
@@ -385,6 +387,10 @@ function RevisionItem({ revision, ctx }: { revision: EventRevision; ctx: PanelCo
           第 {revision.revision} 版 · {CHANGE_LABELS[revision.change_type]} · {who} · {formatDateTime(revision.changed_at)}
         </summary>
         <dl className="detail-grid snapshot">
+          <dt>標題</dt>
+          <dd className="plain-text">
+            {snapshot.title === undefined ? '（這一版之前沒有標題欄位）' : snapshot.title === '' ? '（沒有標題）' : snapshot.title}
+          </dd>
           <dt>開始日</dt>
           <dd>{snapshot.event_date}</dd>
           <dt>期限</dt>
@@ -460,7 +466,7 @@ export function EventLinks({ links }: { links: readonly EventLink[] }) {
   );
 }
 
-const FIELD_LABELS = { event_date: '開始日', what: '做了什麼', result: '成果', motivation: '動機' } as const;
+const FIELD_LABELS = { event_date: '開始日', title: '標題', what: '做了什麼', result: '成果', motivation: '動機' } as const;
 
 function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConflictReload }: EventFormProps) {
   const id = useId();
@@ -553,6 +559,17 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
         </>
       )}
       <div className="form-field">
+        <label htmlFor={`${id}-title`}>{FIELD_LABELS.title}（可不填，一句話概括）</label>
+        <input
+          id={`${id}-title`}
+          type="text"
+          value={draft.title}
+          onChange={(e) => set('title', e.target.value)}
+          aria-invalid={errors.title !== undefined}
+        />
+        {errors.title && <p className="field-error">{errors.title}</p>}
+      </div>
+      <div className="form-field">
         <label htmlFor={`${id}-date`}>{FIELD_LABELS.event_date}</label>
         <input
           id={`${id}-date`}
@@ -617,6 +634,7 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
       <div className="form-field">
         <label htmlFor={`${id}-category`}>類別（點選固定類別，或直接輸入自己的）</label>
         <input
+          type="text"
           id={`${id}-category`}
           list={`${id}-category-list`}
           value={draft.category_text}
@@ -649,6 +667,7 @@ function EventForm({ ctx, event, assignMode = false, onCancel, onSaved, onConfli
       <div className="form-field">
         <label htmlFor={`${id}-tags`}>tag（以逗號分隔）</label>
         <input
+          type="text"
           id={`${id}-tags`}
           value={draft.tags_text}
           onChange={(e) => set('tags_text', e.target.value)}

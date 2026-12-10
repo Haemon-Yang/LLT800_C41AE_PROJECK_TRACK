@@ -431,6 +431,7 @@ export function createSupabaseApi(client: Client): Api {
             await client.rpc('create_event', {
               p_project_id: projectId,
               p_event_date: input.event_date,
+              p_title: input.title,
               p_what: input.what,
               p_result: input.result,
               p_motivation: input.motivation,
@@ -455,6 +456,7 @@ export function createSupabaseApi(client: Client): Api {
               p_event_id: id,
               p_expected_revision: expectedRevision,
               p_event_date: input.event_date,
+              p_title: input.title,
               p_what: input.what,
               p_result: input.result,
               p_motivation: input.motivation,
@@ -479,6 +481,7 @@ export function createSupabaseApi(client: Client): Api {
               p_project_id: projectId,
               p_assignee_id: assigneeId,
               p_event_date: input.event_date,
+              p_title: input.title,
               p_what: input.what,
               p_result: input.result,
               p_motivation: input.motivation,

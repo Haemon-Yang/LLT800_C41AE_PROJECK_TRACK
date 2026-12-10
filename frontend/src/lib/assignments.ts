@@ -58,7 +58,7 @@ export function eventToAssignment(e: EventRecord): Assignment | null {
     .join('\n');
   return {
     id: e.id,
-    title: e.what,
+    title: e.title === '' ? e.what : e.title,
     detail,
     assigner_id: e.user_id,
     assignee_id: e.assignee_id,

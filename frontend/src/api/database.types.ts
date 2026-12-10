@@ -93,14 +93,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "assigned_date": string | null,"assignee_id": string | null,"category_custom": string | null,"category_id": string | null,"created_at": string,"deleted_at": string | null,"due_date": string | null,"event_date": string,"full_control": boolean,"id": string,"links": NonNullable<Json>,"motivation": string,"project_id": string,"result": string,"revision": number,"status_agile": string,"status_basic": string,"updated_at": string,"user_id": string,"what": string
+                    "assigned_date": string | null,"assignee_id": string | null,"category_custom": string | null,"category_id": string | null,"created_at": string,"deleted_at": string | null,"due_date": string | null,"event_date": string,"full_control": boolean,"id": string,"links": NonNullable<Json>,"motivation": string,"project_id": string,"result": string,"revision": number,"status_agile": string,"status_basic": string,"title": string,"updated_at": string,"user_id": string,"what": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_date"?: string | null,"assignee_id"?: string | null,"category_custom"?: string | null,"category_id"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"due_date"?: string | null,"event_date": string,"full_control"?: boolean,"id"?: string,"links"?: NonNullable<Json>,"motivation"?: string,"project_id": string,"result"?: string,"revision"?: number,"status_agile"?: string,"status_basic"?: string,"updated_at"?: string,"user_id": string,"what": string
+                    "assigned_date"?: string | null,"assignee_id"?: string | null,"category_custom"?: string | null,"category_id"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"due_date"?: string | null,"event_date": string,"full_control"?: boolean,"id"?: string,"links"?: NonNullable<Json>,"motivation"?: string,"project_id": string,"result"?: string,"revision"?: number,"status_agile"?: string,"status_basic"?: string,"title"?: string,"updated_at"?: string,"user_id": string,"what": string
                   }
                   Update: {
-                    "assigned_date"?: string | null,"assignee_id"?: string | null,"category_custom"?: string | null,"category_id"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"due_date"?: string | null,"event_date"?: string,"full_control"?: boolean,"id"?: string,"links"?: NonNullable<Json>,"motivation"?: string,"project_id"?: string,"result"?: string,"revision"?: number,"status_agile"?: string,"status_basic"?: string,"updated_at"?: string,"user_id"?: string,"what"?: string
+                    "assigned_date"?: string | null,"assignee_id"?: string | null,"category_custom"?: string | null,"category_id"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"due_date"?: string | null,"event_date"?: string,"full_control"?: boolean,"id"?: string,"links"?: NonNullable<Json>,"motivation"?: string,"project_id"?: string,"result"?: string,"revision"?: number,"status_agile"?: string,"status_basic"?: string,"title"?: string,"updated_at"?: string,"user_id"?: string,"what"?: string
                   }
                   Relationships: [
                     {
@@ -264,10 +264,10 @@ isOneToOne: false
 { Args: { "p_role": string,"p_user_id": string }; Returns: undefined
                            },
 "assign_event":
-{ Args: { "p_assignee_id": string,"p_category_custom": string,"p_category_id": string,"p_due_date": string,"p_event_date": string,"p_links": Json,"p_motivation": string,"p_project_id": string,"p_result": string,"p_status_agile": string,"p_status_basic": string,"p_tag_names": (string)[],"p_today"?: string,"p_what": string }; Returns: Json
+{ Args: { "p_assignee_id": string,"p_category_custom": string,"p_category_id": string,"p_due_date": string,"p_event_date": string,"p_links": Json,"p_motivation": string,"p_project_id": string,"p_result": string,"p_status_agile": string,"p_status_basic": string,"p_tag_names": (string)[],"p_title"?: string,"p_today"?: string,"p_what": string }; Returns: Json
                            },
 "create_event":
-{ Args: { "p_category_custom": string,"p_category_id": string,"p_due_date": string,"p_event_date": string,"p_links": Json,"p_motivation": string,"p_project_id": string,"p_result": string,"p_status_agile": string,"p_status_basic": string,"p_tag_names": (string)[],"p_today"?: string,"p_what": string }; Returns: Json
+{ Args: { "p_category_custom": string,"p_category_id": string,"p_due_date": string,"p_event_date": string,"p_links": Json,"p_motivation": string,"p_project_id": string,"p_result": string,"p_status_agile": string,"p_status_basic": string,"p_tag_names": (string)[],"p_title"?: string,"p_today"?: string,"p_what": string }; Returns: Json
                            },
 "create_tag":
 { Args: { "p_name": string,"p_project_id": string }; Returns: Json
@@ -305,7 +305,7 @@ isOneToOne: false
 { Args: { "p_event_id": string,"p_expected_revision": number,"p_on": boolean }; Returns: Json
                            },
 "update_event":
-{ Args: { "p_category_custom": string,"p_category_id": string,"p_due_date": string,"p_event_date": string,"p_event_id": string,"p_expected_revision": number,"p_links": Json,"p_motivation": string,"p_result": string,"p_status_agile": string,"p_status_basic": string,"p_tag_names": (string)[],"p_today"?: string,"p_what": string }; Returns: Json
+{ Args: { "p_category_custom": string,"p_category_id": string,"p_due_date": string,"p_event_date": string,"p_event_id": string,"p_expected_revision": number,"p_links": Json,"p_motivation": string,"p_result": string,"p_status_agile": string,"p_status_basic": string,"p_tag_names": (string)[],"p_title"?: string,"p_today"?: string,"p_what": string }; Returns: Json
                            }
           }
           Enums: {

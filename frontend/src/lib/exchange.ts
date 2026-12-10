@@ -7,9 +7,14 @@ import { categoryLabel, linksToText, parseLinksText } from './draft';
 import { validateEventFields } from './validation';
 import type { AgileStatus, BasicStatus, Category, DateString, EventLink, EventRecord, ExportRow, ImportRow, RowError, Tag } from '../types';
 
-/** 版本 2 的欄位。版本 1（沒有後四個）的檔案照舊可匯入。 */
+/** 版本 1、2、3 的欄位（沒有 title）。舊檔照舊可匯入，所以仍認得這三種標頭。 */
+const V1_FIELDS = ['event_date', 'what', 'result', 'motivation', 'category', 'tags'] as const;
+const V2_FIELDS = [...V1_FIELDS, 'due_date', 'status_basic', 'status_agile', 'links'] as const;
+const V3_FIELDS = [...V2_FIELDS, 'owner', 'assignee'] as const;
+/** 版本 4 的欄位：多了 title（排在 event_date 後面）。 */
 export const IMPORT_FIELDS = [
   'event_date',
+  'title',
   'what',
   'result',
   'motivation',
@@ -23,7 +28,7 @@ export const IMPORT_FIELDS = [
 /** 版本 3 匯出多的兩欄：只供閱讀，匯入時忽略。 */
 export const EXPORT_ONLY_FIELDS = ['owner', 'assignee'] as const;
 export const EXPORT_FIELDS = [...IMPORT_FIELDS, ...EXPORT_ONLY_FIELDS] as const;
-const LEGACY_FIELDS = IMPORT_FIELDS.slice(0, 6);
+const LEGACY_FIELDS = V1_FIELDS;
 const BASIC_VALUES: readonly string[] = ['todo', 'doing', 'done'];
 const AGILE_VALUES: readonly string[] = ['new', 'active', 'resolved', 'closed'];
 const TAG_SEPARATOR = '|';
@@ -50,6 +55,7 @@ export function eventsToImportRows(
 ): ImportRow[] {
   return events.map((event) => ({
     event_date: event.event_date,
+    title: event.title,
     what: event.what,
     result: event.result,
     motivation: event.motivation,
@@ -87,6 +93,7 @@ export function exportCsv(rows: readonly ExportRow[]): string {
   // 連結一行一個「標題 | 網址」（與表單相同），放在引號包起來的儲存格內。
   const body = rows.map((r) => [
     r.event_date,
+    r.title,
     r.what,
     r.result,
     r.motivation,
@@ -107,6 +114,7 @@ function checkRow(row: ImportRow, today: DateString): string[] {
   const errors = validateEventFields(
     {
       event_date: row.event_date,
+      title: row.title,
       what: row.what,
       result: row.result,
       motivation: row.motivation,
@@ -212,6 +220,7 @@ export function parseJsonImport(text: string, today: DateString): ParseResult {
     }
     const parsed: ImportRow = {
       event_date: readText(item, 'event_date', problems),
+      title: readText(item, 'title', problems),
       what: readText(item, 'what', problems),
       result: readText(item, 'result', problems),
       motivation: readText(item, 'motivation', problems),
@@ -240,7 +249,7 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
   if (header === undefined) return rejected([{ row: 0, message: '檔案是空的' }]);
   const names = header.map((h) => h.trim());
   const headerText = names.join(',');
-  const layouts = [LEGACY_FIELDS, IMPORT_FIELDS, EXPORT_FIELDS] as const;
+  const layouts: readonly (readonly string[])[] = [V1_FIELDS, V2_FIELDS, V3_FIELDS, IMPORT_FIELDS, EXPORT_FIELDS];
   const layout = layouts.find((fields) => fields.join(',') === headerText);
   if (!layout) return rejected([{ row: 1, message: describeBadHeader(names) }]);
   const columns = layout.length;
@@ -254,7 +263,22 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
       errors.push({ row, message: `需要 ${columns} 欄，實際 ${record.length} 欄` });
       return;
     }
-    const [event_date = '', what = '', result = '', motivation = '', category = '', tagsText = '', due = '', basic = '', agile = '', linksText = ''] = record;
+    // 依標頭對應欄位：舊版沒有的欄位（title、期限、狀態、連結）用空值。
+    const cell = (field: string): string => {
+      const at = layout.indexOf(field);
+      return at === -1 ? '' : (record[at] ?? '');
+    };
+    const event_date = cell('event_date');
+    const title = cell('title');
+    const what = cell('what');
+    const result = cell('result');
+    const motivation = cell('motivation');
+    const category = cell('category');
+    const tagsText = cell('tags');
+    const due = cell('due_date');
+    const basic = cell('status_basic');
+    const agile = cell('status_agile');
+    const linksText = cell('links');
     const problems: string[] = [];
     const status_basic = basic === '' ? 'done' : basic;
     const status_agile = agile === '' ? 'closed' : agile;
@@ -262,6 +286,7 @@ export function parseCsvImport(text: string, today: DateString): ParseResult {
     if (!AGILE_VALUES.includes(status_agile)) problems.push(`status_agile 必須是 ${AGILE_VALUES.join('、')} 其中之一`);
     const parsed: ImportRow = {
       event_date,
+      title,
       what,
       result,
       motivation,

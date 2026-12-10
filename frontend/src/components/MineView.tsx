@@ -104,7 +104,7 @@ export function MineView({ events, ctx, from, to, onOpen, onEdit, onChanged }: M
             {assignedToMe.map((event) => (
               <li key={event.id} className="entry">
                 <div className="entry-head">
-                  <strong className="plain-text">{event.what}</strong>
+                  <strong className="plain-text">{event.title === '' ? event.what : event.title}</strong>
                   {event.full_control && <span className="tag-pill">全權交付</span>}
                   <span className="toolbar-spacer" />
                   <button type="button" className="icon-button" aria-label={`查看詳細：${event.what.slice(0, 20)}`} title="詳細與修改歷史" onClick={() => onOpen(event.id)}>
@@ -176,6 +176,7 @@ export function MineView({ events, ctx, from, to, onOpen, onEdit, onChanged }: M
                       </button>
                       )}
                     </div>
+                    {event.title !== '' && <p className="plain-text entry-title"><strong>{event.title}</strong></p>}
                     <p className="plain-text entry-what">{event.what}</p>
                     {event.result !== '' && (
                       <p className="plain-text entry-line">
